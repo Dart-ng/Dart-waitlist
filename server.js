@@ -220,7 +220,10 @@ async function requireAdmin(req, res, next) {
   }
   const admins = getAdminEmailAllowlist();
   if (!admins.size) return res.status(503).send('Admin access is not configured.');
-  if (!admins.has(user.email.toLowerCase())) return res.status(403).send('You are not authorized to view this page.');
+  if (!admins.has(user.email.toLowerCase())) {
+    if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'You are not authorized to view this page.' });
+    return res.redirect('/signup.html?returnTo=%2Fadmin&oauthError=notAdmin');
+  }
   req.user = user;
   next();
 }
@@ -310,7 +313,7 @@ function getGooglePictureUrl(value) {
   return null;
 }
 
-async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCode, interest }) {
+async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCode, interest, allowCreate = true }) {
   if (!db.isPostgres) {
     const sqlite = db.sqlite;
     return db.sqliteTransaction(() => {
@@ -334,6 +337,8 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
           .run(googleSub, pictureUrl, userByEmail.id);
         return { user: sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userByEmail.id), isNew: false, referrer: null };
       }
+
+      if (!allowCreate) return null;
 
       const referrer = referralCode
         ? sqlite.prepare('SELECT id FROM users WHERE referral_code = ? COLLATE NOCASE').get(referralCode)
@@ -397,6 +402,8 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
       );
       return { user: await db.get('SELECT * FROM users WHERE id = ?', [userByEmail.id], client), isNew: false, referrer: null };
     }
+
+    if (!allowCreate) return null;
 
     const referrer = referralCode
       ? await db.get('SELECT id FROM users WHERE lower(referral_code) = lower(?)', [referralCode], client)
@@ -1004,19 +1011,22 @@ app.post('/api/logout', requireAuth, async (req, res) => {
 
 app.get('/auth/google', authRateLimit, async (req, res) => {
   const returnTo = req.query.returnTo === '/admin' ? '/admin' : '/waitlist';
+  const intent = req.query.intent === 'signin' ? 'signin' : 'signup';
   if (!googleClient) {
     return res.status(503).send('Google sign-in is not configured on this server.');
   }
-  if (req.query.legalVersion !== legalVersion) {
-    return res.redirect(getSignupRedirect('legal', returnTo));
-  }
   const allowedInterests = new Set(['sender', 'receiver', 'rider', 'all']);
   const interest = typeof req.query.interest === 'string' ? req.query.interest : '';
-  if (!allowedInterests.has(interest)) {
-    return res.redirect(getSignupRedirect('interest', returnTo));
+  if (intent === 'signup') {
+    if (req.query.legalVersion !== legalVersion) {
+      return res.redirect(getSignupRedirect('legal', returnTo));
+    }
+    if (!allowedInterests.has(interest)) {
+      return res.redirect(getSignupRedirect('interest', returnTo));
+    }
   }
 
-  const rawReferralCode = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
+  const rawReferralCode = intent === 'signup' && typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
   if (rawReferralCode.length > 64) {
     return res.status(400).send('Invalid referral link.');
   }
@@ -1028,19 +1038,21 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const legalAcceptedAt = new Date(now * 1000).toISOString();
-  const marketingOptIn = req.query.marketingOptIn === '1';
+  const legalAcceptedAt = intent === 'signup' ? new Date(now * 1000).toISOString() : null;
+  const marketingOptIn = intent === 'signup' && req.query.marketingOptIn === '1';
+  const marketingOptInValue = db.isPostgres ? marketingOptIn : Number(marketingOptIn);
   await db.run('DELETE FROM oauth_states WHERE expires_at <= ?', [now]);
   const state = crypto.randomBytes(32).toString('base64url');
-  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to, intent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
     hash(state),
     referrer ? referrer.referral_code : null,
     now + 10 * 60,
     legalAcceptedAt,
-    legalVersion,
-    marketingOptIn,
-    interest,
+    intent === 'signup' ? legalVersion : null,
+    marketingOptInValue,
+    intent === 'signup' ? interest : 'unspecified',
     returnTo,
+    intent,
   ]);
   const authorizationUrl = googleClient.generateAuthUrl({
     access_type: 'online',
@@ -1058,12 +1070,12 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
 
   const stateHash = hash(req.query.state);
   const now = Math.floor(Date.now() / 1000);
-  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to FROM oauth_states WHERE state_hash = ?', [stateHash]);
+  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to, intent FROM oauth_states WHERE state_hash = ?', [stateHash]);
   await db.run('DELETE FROM oauth_states WHERE state_hash = ?', [stateHash]);
   if (!stateRow || stateRow.expires_at <= now) {
     return res.redirect('/signup.html?oauthError=failed');
   }
-  if (!stateRow.legal_accepted_at || stateRow.legal_version !== legalVersion) {
+  if (stateRow.intent !== 'signin' && (!stateRow.legal_accepted_at || stateRow.legal_version !== legalVersion)) {
     return res.redirect(getSignupRedirect('legal', stateRow.return_to));
   }
   if (req.query.error) {
@@ -1097,24 +1109,30 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
       pictureUrl: getGooglePictureUrl(profile.picture),
       referralCode: stateRow.referral_code,
       interest: stateRow.interest,
+      allowCreate: stateRow.intent !== 'signin',
     });
+    if (!registration) {
+      return res.redirect(getSignupRedirect('accountNotFound', stateRow.return_to));
+    }
     const user = registration.user;
-    const marketingOptIn = Boolean(stateRow.marketing_email_opt_in);
-    const consentUpdatedAt = new Date().toISOString();
-    await db.run(`UPDATE users
-      SET legal_accepted_at = ?, legal_version = ?,
-          marketing_email_opt_in = CASE WHEN ? THEN TRUE ELSE marketing_email_opt_in END,
-          marketing_email_opt_in_at = CASE WHEN ? THEN ? ELSE marketing_email_opt_in_at END,
-          marketing_email_opt_out_at = CASE WHEN ? THEN NULL ELSE marketing_email_opt_out_at END
-      WHERE id = ?`, [
-      stateRow.legal_accepted_at,
-      stateRow.legal_version,
-      marketingOptIn,
-      marketingOptIn,
-      consentUpdatedAt,
-      marketingOptIn,
-      user.id,
-    ]);
+    if (stateRow.intent !== 'signin') {
+      const marketingOptIn = Boolean(stateRow.marketing_email_opt_in);
+      const consentUpdatedAt = new Date().toISOString();
+      await db.run(`UPDATE users
+        SET legal_accepted_at = ?, legal_version = ?,
+            marketing_email_opt_in = CASE WHEN ? THEN TRUE ELSE marketing_email_opt_in END,
+            marketing_email_opt_in_at = CASE WHEN ? THEN ? ELSE marketing_email_opt_in_at END,
+            marketing_email_opt_out_at = CASE WHEN ? THEN NULL ELSE marketing_email_opt_out_at END
+        WHERE id = ?`, [
+        stateRow.legal_accepted_at,
+        stateRow.legal_version,
+        marketingOptIn,
+        marketingOptIn,
+        consentUpdatedAt,
+        marketingOptIn,
+        user.id,
+      ]);
+    }
     if (registration.isNew) {
       try {
         await sendTrackedEmail({

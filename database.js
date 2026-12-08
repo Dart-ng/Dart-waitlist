@@ -124,6 +124,9 @@ class AppDatabase {
       if (!oauthStateColumns.some((column) => column.name === 'return_to')) {
         this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN return_to TEXT');
       }
+      if (!oauthStateColumns.some((column) => column.name === 'intent')) {
+        this.sqlite.exec("ALTER TABLE oauth_states ADD COLUMN intent TEXT NOT NULL DEFAULT 'signup'");
+      }
     }
 
     this.sqlite.exec(`

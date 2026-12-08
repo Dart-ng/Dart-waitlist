@@ -79,50 +79,67 @@
         </div>
         <p id="communityStatus" class="sr-only" role="status" aria-live="polite"></p>
 
-        <div class="mx-auto mt-7 max-w-[575px] text-left">
-          <label for="interest" class="mb-1.5 block text-sm font-semibold">What brings you to DART?</label>
-          <select id="interest" required class="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow">
-            <option value="">Choose your interest</option>
-            <option value="sender">I want to send packages</option>
-            <option value="receiver">I want to receive packages</option>
-            <option value="rider">I want to become a rider</option>
-            <option value="all">I'm interested in all things DART</option>
-          </select>
+        <div id="accountTabs" class="mx-auto mt-8 max-w-[575px] rounded-xl border border-zinc-200 bg-zinc-100 p-1" role="tablist" aria-label="Account access">
+          <div class="grid grid-cols-2 gap-1">
+            <button id="signupTab" type="button" role="tab" aria-selected="true" aria-controls="signupPanel" tabindex="0" class="rounded-lg px-4 py-3 text-sm font-bold text-zinc-950 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900">
+              Sign up
+            </button>
+            <button id="signInTab" type="button" role="tab" aria-selected="false" aria-controls="loginForm" tabindex="-1" class="rounded-lg px-4 py-3 text-sm font-bold text-zinc-500 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900">
+              Sign in
+            </button>
+          </div>
         </div>
 
-        <div class="max-w-[575px] mx-auto mt-7 text-left">
-          <label for="legalConsent" class="flex items-start gap-3 text-sm leading-relaxed text-zinc-800 cursor-pointer">
-            <input id="legalConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
-            <span>I agree to the <a href="terms.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Terms and Conditions</a> and acknowledge the <a href="privacy.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Privacy Policy</a>.</span>
-          </label>
-          <label for="marketingConsent" class="mt-3 flex items-start gap-3 text-sm leading-relaxed text-zinc-700 cursor-pointer">
-            <input id="marketingConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
-            <span>Send me optional DART product news, launch announcements, and offers. I can unsubscribe at any time.</span>
-          </label>
-        </div>
+        <div id="signupPanel" role="tabpanel" aria-labelledby="signupTab" tabindex="0" class="mt-6">
+          <div class="mx-auto max-w-[575px] text-left">
+            <label for="interest" class="mb-1.5 block text-sm font-semibold">What brings you to DART?</label>
+            <select id="interest" required class="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow">
+              <option value="">Choose your interest</option>
+              <option value="sender">I want to send packages</option>
+              <option value="receiver">I want to receive packages</option>
+              <option value="rider">I want to become a rider</option>
+              <option value="all">I'm interested in all things DART</option>
+            </select>
+          </div>
 
-        <div class="mt-8 flex justify-center">
-          <button id="googleSignup" type="button" disabled aria-disabled="true" class="w-full max-w-[575px] min-h-[52px] inline-flex items-center justify-center gap-3 bg-brand-yellow text-zinc-950 font-bold text-[16px] sm:text-[18px] px-6 py-4 rounded-xl hover:brightness-105 active:scale-[.99] transition-all disabled:cursor-not-allowed disabled:opacity-50">
-            <img src="assets/Google__G__Logo%20(1)%201.svg" alt="" aria-hidden="true" class="w-8 h-8 object-contain" />
-            Continue with Google
-          </button>
+          <div class="mx-auto mt-7 max-w-[575px] text-left">
+            <label for="legalConsent" class="flex items-start gap-3 text-sm leading-relaxed text-zinc-800 cursor-pointer">
+              <input id="legalConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
+              <span>I agree to the <a href="terms.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Terms and Conditions</a> and acknowledge the <a href="privacy.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Privacy Policy</a>.</span>
+            </label>
+            <label for="marketingConsent" class="mt-3 flex items-start gap-3 text-sm leading-relaxed text-zinc-700 cursor-pointer">
+              <input id="marketingConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
+              <span>Send me optional DART product news, launch announcements, and offers. I can unsubscribe at any time.</span>
+            </label>
+          </div>
+
+          <div class="mt-8 flex justify-center">
+            <button id="googleSignup" type="button" disabled aria-disabled="true" class="w-full max-w-[575px] min-h-[52px] inline-flex items-center justify-center gap-3 bg-brand-yellow text-zinc-950 font-bold text-[16px] sm:text-[18px] px-6 py-4 rounded-xl hover:brightness-105 active:scale-[.99] transition-all disabled:cursor-not-allowed disabled:opacity-50">
+              <img src="assets/Google__G__Logo%20(1)%201.svg" alt="" aria-hidden="true" class="w-8 h-8 object-contain" />
+              Continue with Google
+            </button>
+          </div>
         </div>
 
         <p id="authMessage" class="min-h-5 mt-3 text-sm text-red-700" role="status" aria-live="polite"></p>
-        <p class="mt-1 text-[13px] text-zinc-700">
-          Already have an account?
-          <button id="showLogin" type="button" class="font-semibold underline underline-offset-2">sign in</button>
-        </p>
 
-        <form id="loginForm" class="hidden max-w-[460px] mx-auto mt-6 p-6 bg-white/95 rounded-2xl border border-zinc-200 shadow-lg text-left">
+        <form id="loginForm" role="tabpanel" aria-labelledby="signInTab" tabindex="0" class="hidden max-w-[575px] mx-auto mt-6 p-6 bg-white/95 rounded-2xl border border-zinc-200 shadow-lg text-left">
           <h2 id="loginHeading" class="text-xl font-bold text-center mb-5">Welcome back</h2>
+          <button id="googleSignIn" type="button" class="w-full min-h-[48px] inline-flex items-center justify-center gap-3 rounded-xl border border-zinc-300 bg-white px-4 py-3 font-semibold text-zinc-900 hover:bg-zinc-50 transition-colors">
+            <img src="assets/Google__G__Logo%20(1)%201.svg" alt="" aria-hidden="true" class="h-6 w-6 object-contain" />
+            Sign in with Google
+          </button>
+          <div class="my-5 flex items-center gap-3 text-xs text-zinc-500" aria-hidden="true">
+            <span class="h-px flex-1 bg-zinc-200"></span>
+            <span>or sign in with email</span>
+            <span class="h-px flex-1 bg-zinc-200"></span>
+          </div>
           <label for="loginEmail" class="block text-sm font-semibold mb-1">Email address</label>
           <input id="loginEmail" type="email" autocomplete="email" required class="w-full rounded-lg border border-zinc-300 px-3 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow" />
           <label for="loginPassword" class="block text-sm font-semibold mt-4 mb-1">Password</label>
           <input id="loginPassword" type="password" autocomplete="current-password" required class="w-full rounded-lg border border-zinc-300 px-3 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow" />
           <p id="loginMessage" class="min-h-5 mt-2 text-sm text-red-700" role="status" aria-live="polite"></p>
           <button type="submit" class="w-full bg-brand-yellow text-zinc-950 font-bold px-5 py-3 rounded-xl border-2 border-zinc-900">Sign in</button>
-          <p class="text-center text-sm mt-4">New to DART? <button id="showSignup" type="button" class="font-semibold underline underline-offset-2">Join the waitlist</button></p>
         </form>
       </div>
     </section>
@@ -144,13 +161,36 @@
     const marketingConsent = document.getElementById('marketingConsent');
     const interest = document.getElementById('interest');
     const googleSignup = document.getElementById('googleSignup');
+    const googleSignIn = document.getElementById('googleSignIn');
+    const accountTabs = document.getElementById('accountTabs');
+    const signupTab = document.getElementById('signupTab');
+    const signInTab = document.getElementById('signInTab');
+    const signupPanel = document.getElementById('signupPanel');
     const queryParams = new URLSearchParams(window.location.search);
     const returnTo = queryParams.get('returnTo') === '/admin' ? '/admin' : '/waitlist';
     const adminSignIn = returnTo === '/admin';
     const oauthError = queryParams.get('oauthError');
 
+    function setActiveTab(signUpActive) {
+      signupPanel.classList.toggle('hidden', !signUpActive);
+      loginForm.classList.toggle('hidden', signUpActive);
+      signupTab.setAttribute('aria-selected', String(signUpActive));
+      signInTab.setAttribute('aria-selected', String(!signUpActive));
+      signupTab.tabIndex = signUpActive ? 0 : -1;
+      signInTab.tabIndex = signUpActive ? -1 : 0;
+      signupTab.classList.toggle('bg-white', signUpActive);
+      signupTab.classList.toggle('shadow-sm', signUpActive);
+      signupTab.classList.toggle('text-zinc-950', signUpActive);
+      signupTab.classList.toggle('text-zinc-500', !signUpActive);
+      signInTab.classList.toggle('bg-white', !signUpActive);
+      signInTab.classList.toggle('shadow-sm', !signUpActive);
+      signInTab.classList.toggle('text-zinc-950', !signUpActive);
+      signInTab.classList.toggle('text-zinc-500', signUpActive);
+    }
+
+    setActiveTab(!adminSignIn);
     if (adminSignIn) {
-      loginForm.classList.remove('hidden');
+      accountTabs.classList.add('hidden');
       document.getElementById('loginHeading').textContent = 'Admin sign-in';
       authMessage.textContent = 'Sign in with an authorized admin account to open the dashboard.';
     }
@@ -159,6 +199,12 @@
       authMessage.textContent = 'Google sign-in was cancelled.';
     } else if (oauthError === 'failed') {
       authMessage.textContent = 'Google sign-in could not be completed. Please try again.';
+    } else if (oauthError === 'notAdmin') {
+      authMessage.textContent = 'The account currently signed in is not authorized for the admin dashboard. Sign in with the account listed in ADMIN_EMAILS.';
+    } else if (oauthError === 'accountNotFound') {
+      authMessage.textContent = adminSignIn
+        ? 'No existing account was found for that Google account. Use the Google account listed in ADMIN_EMAILS.'
+        : 'No DART account was found for that Google account. Join the waitlist below to create one.';
     } else if (oauthError === 'legal') {
       authMessage.textContent = 'Please agree to the Terms and Conditions and acknowledge the Privacy Policy to continue.';
     } else if (oauthError === 'interest') {
@@ -264,6 +310,7 @@
         const config = await response.json();
         if (!config.googleEnabled) throw new Error('Google sign-in has not been configured yet.');
         const authUrl = new URL('/auth/google', window.location.origin);
+        authUrl.searchParams.set('intent', 'signup');
         authUrl.searchParams.set('legalVersion', config.legalVersion);
         authUrl.searchParams.set('interest', interest.value);
         if (adminSignIn) authUrl.searchParams.set('returnTo', '/admin');
@@ -273,6 +320,23 @@
         window.location.assign(authUrl);
       } catch (error) {
         authMessage.textContent = error.message || 'Google sign-in is unavailable right now.';
+      }
+    }
+
+    async function startGoogleSignIn() {
+      const message = document.getElementById('loginMessage');
+      message.textContent = '';
+      try {
+        const response = await fetch('/api/config');
+        if (!response.ok) throw new Error('Google sign-in is unavailable right now.');
+        const config = await response.json();
+        if (!config.googleEnabled) throw new Error('Google sign-in has not been configured yet.');
+        const authUrl = new URL('/auth/google', window.location.origin);
+        authUrl.searchParams.set('intent', 'signin');
+        if (adminSignIn) authUrl.searchParams.set('returnTo', '/admin');
+        window.location.assign(authUrl);
+      } catch (error) {
+        message.textContent = error.message || 'Google sign-in is unavailable right now.';
       }
     }
 
@@ -287,13 +351,26 @@
       authMessage.textContent = '';
     });
     googleSignup.addEventListener('click', startGoogleAuth);
-    document.getElementById('showLogin').addEventListener('click', () => {
-      loginForm.classList.remove('hidden');
-      document.getElementById('loginEmail').focus();
+    googleSignIn.addEventListener('click', startGoogleSignIn);
+    signupTab.addEventListener('click', () => {
+      setActiveTab(true);
+      authMessage.textContent = '';
     });
-    document.getElementById('showSignup').addEventListener('click', () => {
-      loginForm.classList.add('hidden');
+    signInTab.addEventListener('click', () => {
+      setActiveTab(false);
       document.getElementById('loginMessage').textContent = '';
+      authMessage.textContent = '';
+    });
+    [signupTab, signInTab].forEach((tab, index, tabs) => {
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const nextIndex = event.key === 'Home' ? 0
+          : event.key === 'End' ? tabs.length - 1
+            : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[nextIndex].focus();
+        tabs[nextIndex].click();
+      });
     });
     loginForm.addEventListener('submit', async (event) => {
       event.preventDefault();
