@@ -15,6 +15,17 @@ The public `terms.html` and `privacy.html` pages contain the supplied DART polic
 5. Enable Vercel's system environment variables. In Google Cloud **APIs & Services → Credentials → OAuth 2.0 Client ID**, add `https://dart.ng` to **Authorized JavaScript origins** and `https://dart.ng/auth/google/callback` to **Authorized redirect URIs**. Save the OAuth client changes.
 6. Confirm `dart.ng` is assigned to this Vercel project and deployed as the production domain. Then check `https://dart.ng/healthz`; it should return `{"status":"ok"}`.
 
+## Resend email and admin access
+
+The app sends a welcome email after a new registration, referral milestone emails at 1/5/10 successful referrals, and a security email after a password is set or changed. Admins can send launch invitations and opted-in announcements from `https://dart.ng/admin`. The admin page and its APIs require a signed-in Google account whose email appears in `ADMIN_EMAILS`.
+
+1. In Resend, verify the sender domain and choose a sender address on that domain. Add `RESEND_EMAIL_API_KEY` and `RESEND_FROM_EMAIL` to Vercel **Production** environment variables. For example, if `hello.dart.ng` is verified and the sender address exists in Resend, use `DART.ng <updates@hello.dart.ng>`. Optionally set `RESEND_REPLY_TO_EMAIL`.
+2. Set `EMAIL_UNSUBSCRIBE_SECRET` to a separate random secret of at least 32 characters, and set `ADMIN_EMAILS` to one or more admin Google account email addresses, separated by commas. Keep all secrets and the allowlist out of source control; `.env.example` contains placeholders only.
+3. Redeploy after saving the Vercel variables. To test locally, set the same names in the ignored `.env` file using a Resend key with the verified sender.
+4. Open `/admin` while signed in with an allowlisted Google account. The admin can filter registrations, export up to 5,000 rows as CSV, send launch invitations to selected members who opted in to updates, and create announcements. Announcement sends are limited to batches of 10 and can be continued or retried from the dashboard.
+
+Marketing opt-in is optional and unchecked by default. Launch invitations and announcements are limited to users who opted in; every such email includes a signed unsubscribe link. Account-security and welcome messages are transactional and are not controlled by the marketing preference.
+
 Vercel Express deployments run within Function limits and may scale across instances. The current sign-in rate limiter uses in-memory storage, so it is per-instance rather than shared across all scaled functions. Review Vercel and database-provider pricing before launch.
 
 ## Add PostgreSQL to an already deployed Render service

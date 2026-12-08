@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>DART Admin</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, sans-serif; color: #18181b; background: #f5f5f4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #18181b; color: white; padding: 18px max(20px, calc((100% - 1200px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    header strong { color: #ffc82c; font-size: 22px; }
+    main { max-width: 1200px; margin: 28px auto; padding: 0 20px 50px; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
+    h2 { margin: 0 0 16px; font-size: 21px; }
+    .subtle { color: #71717a; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 22px 0; }
+    .card, section { background: white; border: 1px solid #e4e4e7; border-radius: 14px; padding: 18px; }
+    .metric { font-size: 28px; font-weight: 800; margin-top: 8px; }
+    section { margin-top: 18px; }
+    .toolbar, .form-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+    label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+    input, select, textarea, button { font: inherit; }
+    input, select, textarea { border: 1px solid #d4d4d8; border-radius: 8px; padding: 10px 11px; background: white; min-height: 40px; }
+    textarea { width: 100%; min-height: 120px; resize: vertical; }
+    button, .button { border: 0; border-radius: 8px; background: #ffc82c; color: #18181b; font-weight: 700; padding: 11px 15px; cursor: pointer; text-decoration: none; }
+    button.secondary, .button.secondary { background: #e4e4e7; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .table-wrap { overflow-x: auto; margin-top: 14px; }
+    table { border-collapse: collapse; width: 100%; min-width: 800px; text-align: left; }
+    th, td { padding: 11px 9px; border-bottom: 1px solid #e4e4e7; font-size: 13px; vertical-align: middle; }
+    th { color: #52525b; font-size: 12px; text-transform: uppercase; }
+    .badge { display: inline-block; border-radius: 999px; padding: 4px 8px; background: #f4f4f5; font-size: 12px; }
+    .badge.yes { background: #dcfce7; }
+    .status { min-height: 20px; margin-top: 10px; font-size: 14px; }
+    .error { color: #b91c1c; }
+    .success { color: #166534; }
+    .bars { display: flex; align-items: end; gap: 7px; height: 130px; padding-top: 12px; }
+    .bar-item { flex: 1; min-width: 16px; display: flex; flex-direction: column; justify-content: end; align-items: center; height: 100%; gap: 5px; font-size: 10px; color: #71717a; }
+    .bar { width: min(32px, 90%); min-height: 2px; border-radius: 5px 5px 0 0; background: #ffc82c; }
+    .campaign { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid #e4e4e7; padding: 13px 0; }
+    .campaign:first-child { border-top: 0; }
+    @media (max-width: 620px) { header { padding: 16px 20px; } main { margin-top: 20px; } .campaign { align-items: flex-start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <header><strong>DART.ng <span style="color:white;font-weight:400">Admin</span></strong><a class="button secondary" href="/waitlist">Member view</a></header>
+  <main>
+    <div class="toolbar" style="justify-content:space-between;align-items:center">
+      <div><h1>Launch dashboard</h1><p class="subtle">Registration, referral, invitation, and opted-in email activity.</p></div>
+      <button id="refreshButton" type="button" class="secondary">Refresh data</button>
+    </div>
+    <p id="pageStatus" class="status" role="status" aria-live="polite"></p>
+
+    <div class="grid" id="metrics"></div>
+    <section>
+      <h2>Waitlist growth · last 7 days</h2>
+      <div id="growthChart" class="bars" aria-label="Daily registration chart"></div>
+    </section>
+
+    <section>
+      <div class="toolbar" style="justify-content:space-between;align-items:center">
+        <div><h2 style="margin-bottom:4px">Registrations</h2><p id="resultCount" class="subtle">Loading…</p></div>
+        <div class="toolbar">
+          <label>Search<input id="searchFilter" type="search" maxlength="100" placeholder="Name, email, or referral code" /></label>
+          <label>Interest<input id="interestFilter" type="search" maxlength="40" placeholder="Exact interest" /></label>
+          <label>Launch status<select id="statusFilter"><option value="">All</option><option value="waitlisted">Waitlisted</option><option value="invited">Invited</option></select></label>
+          <button id="filterButton" type="button">Filter</button>
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <button id="inviteButton" type="button" disabled>Invite selected (opted-in)</button>
+        <a id="exportButton" class="button secondary" href="/api/admin/export.csv">Export CSV (up to 5,000)</a>
+        <button id="previousPage" type="button" class="secondary" disabled>Previous</button>
+        <button id="nextPage" type="button" class="secondary" disabled>Next</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><input id="selectAll" type="checkbox" aria-label="Select opted-in users on this page" /></th><th>Queue</th><th>Name</th><th>Email</th><th>Interest</th><th>Referrals</th><th>Launch</th><th>News opt-in</th><th>Joined</th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="9">Loading registrations…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Send an announcement</h2>
+      <p class="subtle">Only members who opted in to optional DART updates will receive these messages. Send in batches of 10; failed sends can be retried.</p>
+      <form id="announcementForm" style="display:grid;gap:12px;max-width:760px">
+        <label>Subject<input id="announcementSubject" maxlength="160" required /></label>
+        <label>Message<textarea id="announcementMessage" maxlength="4000" required></textarea></label>
+        <div><button id="createAnnouncement" type="submit">Create announcement</button><span id="announcementFormStatus" class="status" role="status" aria-live="polite"></span></div>
+      </form>
+      <h3 style="margin:22px 0 4px">Recent announcements</h3>
+      <div id="announcementsList" class="subtle">Loading announcements…</div>
+    </section>
+  </main>
+  <script>
+    const statusMessage = document.getElementById('pageStatus');
+    let pageOffset = 0;
+    let currentTotal = 0;
+    const pageSize = 50;
+
+    async function request(url, options) {
+      const response = await fetch(url, { cache: 'no-store', ...options });
+      const result = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      if (!response.ok) throw new Error(result?.error || `Request failed (${response.status}).`);
+      return result;
+    }
+
+    function showStatus(element, text, isError) {
+      element.textContent = text;
+      element.classList.toggle('error', Boolean(isError));
+      element.classList.toggle('success', !isError && Boolean(text));
+    }
+
+    async function loadSummary() {
+      const summary = await request('/api/admin/summary');
+      const values = [
+        ['All registrations', summary.total],
+        ['Customer accounts', summary.customerCount],
+        ['Rider accounts', summary.riderCount],
+        ['Other / not categorized', summary.otherInterestCount],
+        ['Joined in 7 days', summary.lastSevenDays],
+        ['Successful referrals', summary.referredSignupCount],
+        ['Opted into updates', summary.optedInCount],
+        ['Waitlisted for launch', summary.launchWaitlisted],
+        ['Launch invitations sent', summary.launchInvited],
+      ];
+      const metrics = document.getElementById('metrics');
+      metrics.replaceChildren(...values.map(([label, value]) => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        const title = document.createElement('div');
+        title.className = 'subtle';
+        title.textContent = label;
+        const count = document.createElement('div');
+        count.className = 'metric';
+        count.textContent = Number(value).toLocaleString();
+        card.append(title, count);
+        return card;
+      }));
+      const chart = document.getElementById('growthChart');
+      chart.replaceChildren();
+      const days = [];
+      for (let offset = 6; offset >= 0; offset -= 1) {
+        const date = new Date();
+        date.setDate(date.getDate() - offset);
+        const key = date.toISOString().slice(0, 10);
+        days.push({ key, label: date.toLocaleDateString(undefined, { weekday: 'short' }), registrations: 0 });
+      }
+      summary.growth.forEach((entry) => {
+        const day = days.find((item) => item.key === entry.day);
+        if (day) day.registrations = entry.registrations;
+      });
+      const max = Math.max(1, ...days.map((day) => day.registrations));
+      days.forEach((day) => {
+        const item = document.createElement('div');
+        item.className = 'bar-item';
+        const count = document.createElement('span');
+        count.textContent = day.registrations;
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.height = `${Math.max(3, (day.registrations / max) * 90)}px`;
+        const label = document.createElement('span');
+        label.textContent = day.label;
+        item.append(count, bar, label);
+        chart.append(item);
+      });
+    }
+
+    function filterParams() {
+      const params = new URLSearchParams();
+      const search = document.getElementById('searchFilter').value.trim();
+      const interest = document.getElementById('interestFilter').value.trim();
+      const launchStatus = document.getElementById('statusFilter').value;
+      if (search) params.set('search', search);
+      if (interest) params.set('interest', interest);
+      if (launchStatus) params.set('launchStatus', launchStatus);
+      return params;
+    }
+
+    async function loadUsers() {
+      const params = filterParams();
+      params.set('limit', String(pageSize));
+      params.set('offset', String(pageOffset));
+      const data = await request(`/api/admin/users?${params}`);
+      currentTotal = data.total;
+      document.getElementById('resultCount').textContent = `${data.total.toLocaleString()} matching registrations`;
+      document.getElementById('previousPage').disabled = pageOffset === 0;
+      document.getElementById('nextPage').disabled = pageOffset + pageSize >= currentTotal;
+      document.getElementById('exportButton').href = `/api/admin/export.csv?${filterParams()}`;
+      const body = document.getElementById('userRows');
+      body.replaceChildren();
+      if (!data.users.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 9;
+        cell.textContent = 'No registrations match these filters.';
+        row.append(cell);
+        body.append(row);
+        return;
+      }
+      data.users.forEach((user) => {
+        const row = document.createElement('tr');
+        const selectCell = document.createElement('td');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'user-select';
+        checkbox.value = user.id;
+        checkbox.disabled = !user.marketingEmailOptIn;
+        checkbox.setAttribute('aria-label', `Select ${user.name || user.email}`);
+        selectCell.append(checkbox);
+        const cells = [user.queueNumber, user.name, user.email, user.interest, user.referralCount, user.launchStatus, user.marketingEmailOptIn ? 'Yes' : 'No', new Date(user.createdAt).toLocaleDateString()];
+        row.append(selectCell);
+        cells.forEach((value, index) => {
+          const cell = document.createElement('td');
+          cell.textContent = String(value ?? '');
+          if (index === 6) {
+            const badge = document.createElement('span');
+            badge.className = `badge${user.marketingEmailOptIn ? ' yes' : ''}`;
+            badge.textContent = String(value);
+            cell.replaceChildren(badge);
+          }
+          row.append(cell);
+        });
+        body.append(row);
+      });
+      document.getElementById('selectAll').checked = false;
+      document.getElementById('inviteButton').disabled = true;
+    }
+
+    async function loadAnnouncements() {
+      const data = await request('/api/admin/announcements');
+      const list = document.getElementById('announcementsList');
+      list.replaceChildren();
+      if (!data.announcements.length) {
+        list.textContent = 'No announcements created yet.';
+        return;
+      }
+      data.announcements.forEach((announcement) => {
+        const item = document.createElement('div');
+        item.className = 'campaign';
+        const summary = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = announcement.subject;
+        const details = document.createElement('div');
+        details.className = 'subtle';
+        details.textContent = `${announcement.sentCount} sent · ${announcement.remaining} remaining · ${new Date(announcement.createdAt).toLocaleString()}`;
+        summary.append(title, details);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = announcement.remaining > 0 ? 'Send next 10' : 'Complete';
+        button.disabled = announcement.remaining === 0;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          showStatus(statusMessage, 'Sending announcement batch…', false);
+          try {
+            const result = await request(`/api/admin/announcements/${announcement.id}/send-next`, { method: 'POST' });
+            showStatus(statusMessage, `${result.sent} sent, ${result.failed} failed, ${result.remaining} remaining.`, result.failed > 0);
+            await loadAnnouncements();
+          } catch (error) {
+            showStatus(statusMessage, error.message, true);
+            button.disabled = false;
+          }
+        });
+        item.append(summary, button);
+        list.append(item);
+      });
+    }
+
+    async function refreshAll() {
+      showStatus(statusMessage, 'Loading dashboard…', false);
+      try {
+        await Promise.all([loadSummary(), loadUsers(), loadAnnouncements()]);
+        showStatus(statusMessage, '', false);
+      } catch (error) {
+        showStatus(statusMessage, error.message, true);
+      }
+    }
+
+    document.getElementById('refreshButton').addEventListener('click', refreshAll);
+    document.getElementById('filterButton').addEventListener('click', () => {
+      pageOffset = 0;
+      loadUsers().catch((error) => showStatus(statusMessage, error.message, true));
+    });
+    document.getElementById('previousPage').addEventListener('click', () => {
+      pageOffset = Math.max(0, pageOffset - pageSize);
+      loadUsers().catch((error) => showStatus(statusMessage, error.message, true));
+    });
+    document.getElementById('nextPage').addEventListener('click', () => {
+      pageOffset += pageSize;
+      loadUsers().catch((error) => showStatus(statusMessage, error.message, true));
+    });
+    document.getElementById('userRows').addEventListener('change', () => {
+      document.getElementById('inviteButton').disabled = !document.querySelector('.user-select:checked');
+    });
+    document.getElementById('selectAll').addEventListener('change', (event) => {
+      document.querySelectorAll('.user-select:not(:disabled)').forEach((checkbox) => { checkbox.checked = event.target.checked; });
+      document.getElementById('inviteButton').disabled = !document.querySelector('.user-select:checked');
+    });
+    document.getElementById('inviteButton').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const userIds = [...document.querySelectorAll('.user-select:checked')].map((checkbox) => Number(checkbox.value));
+      if (!userIds.length) return;
+      button.disabled = true;
+      showStatus(statusMessage, 'Sending launch invitations…', false);
+      try {
+        const result = await request('/api/admin/invitations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userIds }),
+        });
+        showStatus(statusMessage, `${result.sent} invitations sent, ${result.skipped} skipped, ${result.failed} failed.`, result.failed > 0);
+        await Promise.all([loadUsers(), loadSummary()]);
+      } catch (error) {
+        showStatus(statusMessage, error.message, true);
+        button.disabled = false;
+      }
+    });
+    document.getElementById('announcementForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = document.getElementById('createAnnouncement');
+      const message = document.getElementById('announcementFormStatus');
+      button.disabled = true;
+      showStatus(message, 'Creating announcement…', false);
+      try {
+        const result = await request('/api/admin/announcements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subject: document.getElementById('announcementSubject').value,
+            message: document.getElementById('announcementMessage').value,
+          }),
+        });
+        document.getElementById('announcementForm').reset();
+        showStatus(message, `Announcement #${result.id} created. Send its first batch below.`, false);
+        await loadAnnouncements();
+      } catch (error) {
+        showStatus(message, error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    refreshAll();
+  </script>
+</body>
+</html>

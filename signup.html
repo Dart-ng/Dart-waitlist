@@ -79,10 +79,25 @@
         </div>
         <p id="communityStatus" class="sr-only" role="status" aria-live="polite"></p>
 
+        <div class="mx-auto mt-7 max-w-[575px] text-left">
+          <label for="interest" class="mb-1.5 block text-sm font-semibold">What brings you to DART?</label>
+          <select id="interest" required class="w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow">
+            <option value="">Choose your interest</option>
+            <option value="sender">I want to send packages</option>
+            <option value="receiver">I want to receive packages</option>
+            <option value="rider">I want to become a rider</option>
+            <option value="all">I'm interested in all things DART</option>
+          </select>
+        </div>
+
         <div class="max-w-[575px] mx-auto mt-7 text-left">
           <label for="legalConsent" class="flex items-start gap-3 text-sm leading-relaxed text-zinc-800 cursor-pointer">
             <input id="legalConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
             <span>I agree to the <a href="terms.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Terms and Conditions</a> and acknowledge the <a href="privacy.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Privacy Policy</a>.</span>
+          </label>
+          <label for="marketingConsent" class="mt-3 flex items-start gap-3 text-sm leading-relaxed text-zinc-700 cursor-pointer">
+            <input id="marketingConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
+            <span>Send me optional DART product news, launch announcements, and offers. I can unsubscribe at any time.</span>
           </label>
         </div>
 
@@ -126,6 +141,8 @@
     const authMessage = document.getElementById('authMessage');
     const loginForm = document.getElementById('loginForm');
     const legalConsent = document.getElementById('legalConsent');
+    const marketingConsent = document.getElementById('marketingConsent');
+    const interest = document.getElementById('interest');
     const googleSignup = document.getElementById('googleSignup');
     const oauthError = new URLSearchParams(window.location.search).get('oauthError');
 
@@ -135,6 +152,8 @@
       authMessage.textContent = 'Google sign-in could not be completed. Please try again.';
     } else if (oauthError === 'legal') {
       authMessage.textContent = 'Please agree to the Terms and Conditions and acknowledge the Privacy Policy to continue.';
+    } else if (oauthError === 'interest') {
+      authMessage.textContent = 'Please choose what brings you to DART before continuing.';
     }
 
     let lastMemberCount = null;
@@ -225,6 +244,11 @@
         authMessage.textContent = 'Please agree to the Terms and Conditions and acknowledge the Privacy Policy to continue.';
         return;
       }
+      if (!interest.value) {
+        authMessage.textContent = 'Please choose what brings you to DART.';
+        interest.focus();
+        return;
+      }
       try {
         const response = await fetch('/api/config');
         if (!response.ok) throw new Error('Google sign-in is unavailable right now.');
@@ -232,6 +256,8 @@
         if (!config.googleEnabled) throw new Error('Google sign-in has not been configured yet.');
         const authUrl = new URL('/auth/google', window.location.origin);
         authUrl.searchParams.set('legalVersion', config.legalVersion);
+        authUrl.searchParams.set('interest', interest.value);
+        if (marketingConsent.checked) authUrl.searchParams.set('marketingOptIn', '1');
         const referralCode = new URLSearchParams(window.location.search).get('ref');
         if (referralCode) authUrl.searchParams.set('ref', referralCode);
         window.location.assign(authUrl);
@@ -241,7 +267,12 @@
     }
 
     legalConsent.addEventListener('change', () => {
-      googleSignup.disabled = !legalConsent.checked;
+      googleSignup.disabled = !legalConsent.checked || !interest.value;
+      googleSignup.setAttribute('aria-disabled', String(googleSignup.disabled));
+      authMessage.textContent = '';
+    });
+    interest.addEventListener('change', () => {
+      googleSignup.disabled = !legalConsent.checked || !interest.value;
       googleSignup.setAttribute('aria-disabled', String(googleSignup.disabled));
       authMessage.textContent = '';
     });

@@ -139,8 +139,11 @@
         <a href="index.html#features" class="transition-colors hover:text-zinc-950">Features</a>
         <a href="index.html#faqs" class="transition-colors hover:text-zinc-950">FAQs</a>
       </div>
-      <button id="signOut" type="button" class="inline-block rounded-xl border-2 border-zinc-900 bg-brand-yellow px-5 py-2.5 text-[14px] font-bold text-zinc-950 shadow-[3px_3px_0px_0px_#141518] transition-all hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0px_0px_#141518]">
-        Sign out
+      <button id="accountSettingsButton" type="button" aria-label="Open account settings" aria-haspopup="dialog" class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-zinc-900 bg-brand-yellow text-zinc-950 shadow-[3px_3px_0px_0px_#141518] transition-all hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0px_0px_#141518]">
+        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 21a7 7 0 0 1 14 0"/>
+        </svg>
       </button>
     </nav>
   </header>
@@ -190,9 +193,59 @@
           </article>
         </div>
         <p id="pageMessage" class="mt-5 min-h-5 text-sm" role="status" aria-live="polite"></p>
+
       </div>
     </section>
   </main>
+
+  <dialog id="accountSettingsModal" aria-labelledby="accountSettingsTitle" class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border-2 border-zinc-900 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-zinc-950/60">
+    <div class="p-5 sm:p-7">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="accountSettingsTitle" class="text-2xl font-extrabold">Account settings</h2>
+          <p id="accountEmail" class="mt-1 break-all text-sm text-zinc-600"></p>
+        </div>
+        <button id="closeAccountSettings" type="button" aria-label="Close account settings" class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-2xl leading-none text-zinc-600 hover:bg-zinc-100">&times;</button>
+      </div>
+
+      <section class="mt-6 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+        <h3 class="font-bold">Email and password sign-in</h3>
+        <p id="passwordSetupHint" class="mt-1 text-sm leading-relaxed text-zinc-600"></p>
+        <button id="passwordMenuOption" type="button" class="mt-4 rounded-lg border-2 border-zinc-900 bg-brand-yellow px-4 py-2.5 text-sm font-bold shadow-[2px_2px_0px_0px_#141518] transition hover:-translate-y-px">
+          Create a password
+        </button>
+        <form id="passwordForm" class="hidden mt-4 grid gap-4">
+          <div>
+            <label for="newPassword" class="mb-1 block text-sm font-semibold">New password</label>
+            <input id="newPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required class="w-full rounded-lg border border-zinc-300 px-3 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow" />
+          </div>
+          <div>
+            <label for="confirmPassword" class="mb-1 block text-sm font-semibold">Confirm password</label>
+            <input id="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required class="w-full rounded-lg border border-zinc-300 px-3 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow" />
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button id="savePassword" type="submit" class="rounded-lg border-2 border-zinc-900 bg-brand-yellow px-4 py-2.5 font-bold shadow-[2px_2px_0px_0px_#141518] disabled:cursor-wait disabled:opacity-60">Save password</button>
+            <button id="cancelPasswordForm" type="button" class="rounded-lg border border-zinc-300 px-4 py-2.5 font-semibold hover:bg-white">Cancel</button>
+          </div>
+        </form>
+        <p id="passwordMessage" class="mt-3 min-h-5 text-sm" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+        <h3 class="font-bold">Optional DART updates</h3>
+        <label for="marketingEmailOptIn" class="mt-2 flex items-start gap-3 text-sm leading-relaxed text-zinc-700">
+          <input id="marketingEmailOptIn" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
+          <span>Send me product news, launch announcements, and offers. You can unsubscribe at any time.</span>
+        </label>
+        <button id="saveEmailPreferences" type="button" class="mt-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-zinc-100">Save email preferences</button>
+        <p id="emailPreferencesMessage" class="mt-2 min-h-5 text-sm" role="status" aria-live="polite"></p>
+      </section>
+
+      <button id="signOut" type="button" class="mt-5 w-full rounded-xl border-2 border-zinc-900 bg-zinc-950 px-5 py-3 font-bold text-white transition hover:bg-zinc-800">
+        Sign out
+      </button>
+    </div>
+  </dialog>
 
   <dialog id="referralModal" aria-labelledby="modalTitle" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#171717] p-0 text-white backdrop:bg-[#171717]">
     <div id="modalContent" class="relative mx-auto flex min-h-full w-full max-w-[860px] flex-col items-center px-5 py-8 sm:px-10 sm:py-10">
@@ -241,6 +294,7 @@
   <script>
     const pageMessage = document.getElementById('pageMessage');
     const referralModal = document.getElementById('referralModal');
+    const accountSettingsModal = document.getElementById('accountSettingsModal');
     const modalReferralLink = document.getElementById('modalReferralLink');
     const moveUpButton = document.getElementById('moveUp');
     const podium = document.getElementById('referralPodium');
@@ -255,6 +309,7 @@
     let waitlistLoaded = false;
     let waitlistRefreshInFlight = false;
     let liveWaitlistErrorShown = false;
+    let emailPreferencesDirty = false;
 
     function safeGooglePicture(value) {
       if (typeof value !== 'string') return null;
@@ -580,6 +635,14 @@
       updateCount('totalCount', 'totalCount', user.total);
       updateCount('communityCount', 'communityCount', user.total, '+');
       modalReferralLink.value = user.referralUrl;
+      document.getElementById('accountEmail').textContent = user.email;
+      if (!emailPreferencesDirty) {
+        document.getElementById('marketingEmailOptIn').checked = Boolean(user.marketingEmailOptIn);
+      }
+      document.getElementById('passwordSetupHint').textContent = user.hasPassword
+        ? 'A password is set for this account. You can update it here while signed in.'
+        : 'You joined with Google. Create a password to also sign in later with your email address.';
+      document.getElementById('passwordMenuOption').textContent = user.hasPassword ? 'Change password' : 'Create a password';
       renderCommunityAvatars(Array.isArray(user.avatars) ? user.avatars : []);
       renderPodium(user, Array.isArray(user.leaders) ? user.leaders : []);
       renderParticipants(Array.isArray(user.participants) ? user.participants : []);
@@ -707,6 +770,98 @@
       } catch (error) {
         pageMessage.textContent = error.message || 'Sign out failed. Please try again.';
         pageMessage.classList.add('text-red-700');
+      }
+    });
+
+    document.getElementById('accountSettingsButton').addEventListener('click', () => accountSettingsModal.showModal());
+    document.getElementById('closeAccountSettings').addEventListener('click', () => accountSettingsModal.close());
+    accountSettingsModal.addEventListener('click', (event) => {
+      if (event.target === accountSettingsModal) accountSettingsModal.close();
+    });
+    accountSettingsModal.addEventListener('close', () => {
+      document.getElementById('passwordForm').reset();
+      document.getElementById('passwordForm').classList.add('hidden');
+      document.getElementById('passwordMenuOption').classList.remove('hidden');
+      document.getElementById('passwordMessage').textContent = '';
+      document.getElementById('passwordMessage').classList.remove('text-red-700', 'text-green-700');
+    });
+    document.getElementById('passwordMenuOption').addEventListener('click', () => {
+      document.getElementById('passwordForm').classList.remove('hidden');
+      document.getElementById('passwordMenuOption').classList.add('hidden');
+      document.getElementById('passwordMessage').textContent = '';
+      document.getElementById('newPassword').focus();
+    });
+    document.getElementById('saveEmailPreferences').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const message = document.getElementById('emailPreferencesMessage');
+      message.textContent = '';
+      message.classList.remove('text-red-700', 'text-green-700');
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ marketingEmailOptIn: document.getElementById('marketingEmailOptIn').checked }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not save your email preferences.');
+        document.getElementById('marketingEmailOptIn').checked = Boolean(result.marketingEmailOptIn);
+        emailPreferencesDirty = false;
+        message.textContent = result.marketingEmailOptIn ? 'You are subscribed to optional DART updates.' : 'You are unsubscribed from optional DART updates.';
+        message.classList.add('text-green-700');
+      } catch (error) {
+        message.textContent = error.message || 'Could not save your email preferences.';
+        message.classList.add('text-red-700');
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById('marketingEmailOptIn').addEventListener('change', () => {
+      emailPreferencesDirty = true;
+      document.getElementById('emailPreferencesMessage').textContent = '';
+    });
+    document.getElementById('cancelPasswordForm').addEventListener('click', () => {
+      document.getElementById('passwordForm').reset();
+      document.getElementById('passwordForm').classList.add('hidden');
+      document.getElementById('passwordMenuOption').classList.remove('hidden');
+      document.getElementById('passwordMessage').textContent = '';
+    });
+
+    document.getElementById('passwordForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const passwordMessage = document.getElementById('passwordMessage');
+      const password = document.getElementById('newPassword').value;
+      const confirmation = document.getElementById('confirmPassword').value;
+      const savePasswordButton = document.getElementById('savePassword');
+      passwordMessage.classList.remove('text-red-700', 'text-green-700');
+      passwordMessage.textContent = '';
+      if (password !== confirmation) {
+        passwordMessage.textContent = 'The passwords do not match.';
+        passwordMessage.classList.add('text-red-700');
+        return;
+      }
+
+      savePasswordButton.disabled = true;
+      try {
+        const response = await fetch('/api/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not save your password. Please try again.');
+        document.getElementById('passwordForm').reset();
+        document.getElementById('passwordSetupHint').textContent = 'A password is set for this account. You can update it here while signed in.';
+        document.getElementById('passwordMenuOption').textContent = 'Change password';
+        document.getElementById('passwordMenuOption').classList.remove('hidden');
+        document.getElementById('passwordForm').classList.add('hidden');
+        passwordMessage.textContent = 'Password saved. You can now sign in with your email and password.';
+        passwordMessage.classList.add('text-green-700');
+      } catch (error) {
+        passwordMessage.textContent = error.message || 'Could not save your password. Please try again.';
+        passwordMessage.classList.add('text-red-700');
+      } finally {
+        savePasswordButton.disabled = false;
       }
     });
 

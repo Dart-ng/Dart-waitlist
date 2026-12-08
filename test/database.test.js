@@ -39,10 +39,19 @@ test('SQLite fallback initializes the existing schema and assigns the next queue
   await database.run('INSERT INTO users (id, queue_number) VALUES (?, ?)', [1, 1]);
 
   assert.equal(await database.nextQueueNumber(), 2);
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'password_hash'));
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'password_salt'));
   assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'legal_accepted_at'));
   assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'legal_version'));
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'marketing_email_opt_in'));
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'marketing_email_opt_out_at'));
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'launch_status'));
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'legal_accepted_at'));
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'legal_version'));
+  assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'marketing_email_opt_in'));
+  assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'interest'));
+  assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'subject'));
+  assert.ok(database.sqlite.pragma('table_info(email_events)').some((column) => column.name === 'status'));
 });
 
 test('PostgreSQL queue allocation takes a transaction lock before reading the maximum', async (t) => {

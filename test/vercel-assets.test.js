@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { prepareVercelAssets } = require('../scripts/prepare-vercel-assets');
 
-test('Vercel asset build copies public pages and assets without exposing the waitlist page', (t) => {
+test('Vercel asset build copies public pages without exposing protected pages', (t) => {
   const outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'dart-vercel-assets-'));
   t.after(() => fs.rmSync(outputDirectory, { recursive: true, force: true }));
 
@@ -19,6 +19,7 @@ test('Vercel asset build copies public pages and assets without exposing the wai
   assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'terms.html'), 'utf8'), /\[INSERT/);
   assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /\[INSERT/);
   assert.equal(fs.existsSync(path.join(outputDirectory, 'waitlist.html')), false);
+  assert.equal(fs.existsSync(path.join(outputDirectory, 'admin.html')), false);
   assert.equal(
     fs.existsSync(path.join(outputDirectory, 'assets', 'Google__G__Logo (1) 1.svg')),
     true,

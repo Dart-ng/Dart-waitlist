@@ -77,13 +77,35 @@ class AppDatabase {
     if (!userColumns.some((column) => column.name === 'google_picture_url')) {
       this.sqlite.exec('ALTER TABLE users ADD COLUMN google_picture_url TEXT');
     }
+    if (!userColumns.some((column) => column.name === 'password_hash')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+    }
+    if (!userColumns.some((column) => column.name === 'password_salt')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN password_salt TEXT');
+    }
     if (!userColumns.some((column) => column.name === 'legal_accepted_at')) {
       this.sqlite.exec('ALTER TABLE users ADD COLUMN legal_accepted_at TEXT');
     }
     if (!userColumns.some((column) => column.name === 'legal_version')) {
       this.sqlite.exec('ALTER TABLE users ADD COLUMN legal_version TEXT');
     }
+    if (!userColumns.some((column) => column.name === 'marketing_email_opt_in')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN marketing_email_opt_in INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!userColumns.some((column) => column.name === 'marketing_email_opt_in_at')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN marketing_email_opt_in_at TEXT');
+    }
+    if (!userColumns.some((column) => column.name === 'marketing_email_opt_out_at')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN marketing_email_opt_out_at TEXT');
+    }
+    if (!userColumns.some((column) => column.name === 'launch_status')) {
+      this.sqlite.exec("ALTER TABLE users ADD COLUMN launch_status TEXT NOT NULL DEFAULT 'waitlisted'");
+    }
+    if (!userColumns.some((column) => column.name === 'launch_invited_at')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN launch_invited_at TEXT');
+    }
     this.sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL');
+    this.sqlite.exec('CREATE INDEX IF NOT EXISTS users_marketing_opt_in_index ON users(marketing_email_opt_in)');
 
     const oauthStateColumns = this.sqlite.pragma('table_info(oauth_states)');
     if (oauthStateColumns.length) {
@@ -93,7 +115,45 @@ class AppDatabase {
       if (!oauthStateColumns.some((column) => column.name === 'legal_version')) {
         this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN legal_version TEXT');
       }
+      if (!oauthStateColumns.some((column) => column.name === 'marketing_email_opt_in')) {
+        this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN marketing_email_opt_in INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!oauthStateColumns.some((column) => column.name === 'interest')) {
+        this.sqlite.exec("ALTER TABLE oauth_states ADD COLUMN interest TEXT NOT NULL DEFAULT 'unspecified'");
+      }
     }
+
+    this.sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        message TEXT NOT NULL,
+        subject TEXT,
+        sent_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    `);
+    const announcementColumns = this.sqlite.pragma('table_info(announcements)');
+    if (announcementColumns.length) {
+      if (!announcementColumns.some((column) => column.name === 'subject')) {
+        this.sqlite.exec('ALTER TABLE announcements ADD COLUMN subject TEXT');
+      }
+      if (!announcementColumns.some((column) => column.name === 'sent_count')) {
+        this.sqlite.exec('ALTER TABLE announcements ADD COLUMN sent_count INTEGER NOT NULL DEFAULT 0');
+      }
+    }
+    this.sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS email_events (
+        event_key TEXT PRIMARY KEY,
+        email_type TEXT NOT NULL,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        status TEXT NOT NULL,
+        provider_id TEXT,
+        error_code TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        sent_at TEXT
+      )
+    `);
   }
 
   async get(sql, parameters = [], client = null) {

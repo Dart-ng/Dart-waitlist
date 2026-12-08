@@ -4,6 +4,8 @@ const express = require('express');
 const rateLimit = require('express-rate-limit').rateLimit;
 const helmet = require('helmet');
 const { AppDatabase } = require('./database');
+const { hashPassword, verifyPassword } = require('./passwords');
+const { createEmailContent, sendResendEmail } = require('./email-service');
 const { OAuth2Client } = require('google-auth-library');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -96,6 +98,7 @@ app.use(helmet({
   },
 }));
 app.use(express.json({ limit: '16kb' }));
+app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 app.use(async (req, res, next) => {
   try {
     await ensureDatabase();
@@ -121,6 +124,91 @@ const authRateLimit = rateLimit({
 
 function hash(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function getUnsubscribeUrl(user) {
+  const token = createUnsubscribeToken(user);
+  const url = new URL('/email/unsubscribe', appBaseUrl);
+  url.searchParams.set('user', String(user.id));
+  url.searchParams.set('token', token);
+  return url.toString();
+}
+
+function createUnsubscribeToken(user) {
+  const signingKey = (process.env.EMAIL_UNSUBSCRIBE_SECRET || '').trim();
+  if (signingKey.length < 32) {
+    const error = new Error('EMAIL_UNSUBSCRIBE_SECRET must contain at least 32 characters.');
+    error.code = 'UNSUBSCRIBE_NOT_CONFIGURED';
+    throw error;
+  }
+  const identity = `${user.id}:${String(user.email).trim().toLowerCase()}`;
+  return crypto.createHmac('sha256', signingKey).update(identity).digest('hex');
+}
+
+async function sendTrackedEmail({ user, emailType, eventKey, subject, content, marketing = false }) {
+  const now = new Date().toISOString();
+  await db.run(`
+    INSERT INTO email_events (event_key, email_type, user_id, status, created_at, updated_at)
+    VALUES (?, ?, ?, 'pending', ?, ?)
+    ON CONFLICT (event_key) DO NOTHING
+  `, [eventKey, emailType, user.id, now, now]);
+
+  const claim = await db.run(`
+    UPDATE email_events
+    SET status = 'sending', error_code = NULL, updated_at = ?
+    WHERE event_key = ?
+      AND (status IN ('pending', 'failed') OR (status = 'sending' AND updated_at < ?))
+  `, [now, eventKey, new Date(Date.now() - 10 * 60 * 1000).toISOString()]);
+  const claimed = db.isPostgres ? claim.rowCount : claim.changes;
+  if (!claimed) return { sent: false, alreadyProcessed: true };
+
+  try {
+    const formatted = createEmailContent({
+      ...content,
+      name: user.name,
+      unsubscribeUrl: marketing ? getUnsubscribeUrl(user) : undefined,
+    });
+    const providerId = await sendResendEmail({
+      to: user.email,
+      subject,
+      ...formatted,
+      eventKey,
+    });
+    const sentAt = new Date().toISOString();
+    await db.run(`
+      UPDATE email_events
+      SET status = 'sent', provider_id = ?, error_code = NULL, updated_at = ?, sent_at = ?
+      WHERE event_key = ?
+    `, [providerId, sentAt, sentAt, eventKey]);
+    return { sent: true };
+  } catch (error) {
+    await db.run(`
+      UPDATE email_events
+      SET status = 'failed', error_code = ?, updated_at = ?
+      WHERE event_key = ?
+    `, [typeof error.code === 'string' ? error.code.slice(0, 100) : 'EMAIL_SEND_FAILED', new Date().toISOString(), eventKey]);
+    throw error;
+  }
+}
+
+function getAdminEmailAllowlist() {
+  return new Set((process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean));
+}
+
+async function requireAdmin(req, res, next) {
+  const user = await getSessionUser(req);
+  if (!user) {
+    if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Please sign in to continue.' });
+    return res.redirect('/signup.html');
+  }
+  const admins = getAdminEmailAllowlist();
+  if (!admins.size) return res.status(503).send('Admin access is not configured.');
+  if (!admins.has(user.email.toLowerCase())) return res.status(403).send('You are not authorized to view this page.');
+  req.user = user;
+  next();
 }
 
 
@@ -170,7 +258,9 @@ async function getSessionUser(req) {
   const session = await db.get(`
     SELECT users.id, users.name, users.email, users.queue_number,
            users.referral_code, users.referral_count, users.created_at,
-           users.google_picture_url
+           users.google_picture_url,
+           users.marketing_email_opt_in,
+           CASE WHEN users.password_hash IS NOT NULL AND users.password_salt IS NOT NULL THEN TRUE ELSE FALSE END AS has_password
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ?
@@ -206,7 +296,7 @@ function getGooglePictureUrl(value) {
   return null;
 }
 
-async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCode }) {
+async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCode, interest }) {
   if (!db.isPostgres) {
     const sqlite = db.sqlite;
     return db.sqliteTransaction(() => {
@@ -219,7 +309,7 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
         }
         sqlite.prepare('UPDATE users SET email = ?, name = ?, google_picture_url = COALESCE(?, google_picture_url) WHERE id = ?')
           .run(email, name || userByGoogle.name, pictureUrl, userByGoogle.id);
-        return sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userByGoogle.id);
+        return { user: sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userByGoogle.id), isNew: false, referrer: null };
       }
 
       if (userByEmail) {
@@ -228,7 +318,7 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
         }
         sqlite.prepare('UPDATE users SET google_sub = ?, google_picture_url = COALESCE(?, google_picture_url) WHERE id = ?')
           .run(googleSub, pictureUrl, userByEmail.id);
-        return sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userByEmail.id);
+        return { user: sqlite.prepare('SELECT * FROM users WHERE id = ?').get(userByEmail.id), isNew: false, referrer: null };
       }
 
       const referrer = referralCode
@@ -242,10 +332,11 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
 
       const result = sqlite.prepare(`
         INSERT INTO users (name, email, interest, queue_number, referral_code, referred_by, google_sub, google_picture_url, created_at)
-        VALUES (?, ?, 'unspecified', ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         name || email.split('@')[0],
         email,
+        interest,
         queueNumber,
         newReferralCode,
         referrer ? referrer.id : null,
@@ -257,7 +348,11 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
       if (referrer) {
         sqlite.prepare('UPDATE users SET referral_count = referral_count + 1 WHERE id = ?').run(referrer.id);
       }
-      return sqlite.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
+      const createdUser = sqlite.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
+      const updatedReferrer = referrer
+        ? sqlite.prepare('SELECT id, name, email, referral_count FROM users WHERE id = ?').get(referrer.id)
+        : null;
+      return { user: createdUser, isNew: true, referrer: updatedReferrer };
     });
   }
 
@@ -274,7 +369,7 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
         [email, name || userByGoogle.name, pictureUrl, userByGoogle.id],
         client,
       );
-      return db.get('SELECT * FROM users WHERE id = ?', [userByGoogle.id], client);
+      return { user: await db.get('SELECT * FROM users WHERE id = ?', [userByGoogle.id], client), isNew: false, referrer: null };
     }
 
     if (userByEmail) {
@@ -286,7 +381,7 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
         [googleSub, pictureUrl, userByEmail.id],
         client,
       );
-      return db.get('SELECT * FROM users WHERE id = ?', [userByEmail.id], client);
+      return { user: await db.get('SELECT * FROM users WHERE id = ?', [userByEmail.id], client), isNew: false, referrer: null };
     }
 
     const referrer = referralCode
@@ -300,11 +395,12 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
 
     const inserted = await db.get(`
       INSERT INTO users (name, email, interest, queue_number, referral_code, referred_by, google_sub, google_picture_url, created_at)
-      VALUES (?, ?, 'unspecified', ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING id
     `, [
       name || email.split('@')[0],
       email,
+      interest,
       queueNumber,
       newReferralCode,
       referrer ? referrer.id : null,
@@ -316,7 +412,11 @@ async function createOrFindUser({ googleSub, email, name, pictureUrl, referralCo
     if (referrer) {
       await db.run('UPDATE users SET referral_count = referral_count + 1 WHERE id = ?', [referrer.id], client);
     }
-    return db.get('SELECT * FROM users WHERE id = ?', [inserted.id], client);
+    const createdUser = await db.get('SELECT * FROM users WHERE id = ?', [inserted.id], client);
+    const updatedReferrer = referrer
+      ? await db.get('SELECT id, name, email, referral_count FROM users WHERE id = ?', [referrer.id], client)
+      : null;
+    return { user: createdUser, isNew: true, referrer: updatedReferrer };
   });
 }
 
@@ -431,7 +531,9 @@ app.get('/api/me', requireAuth, async (req, res) => {
     ahead: Number(aheadResult.count),
     referralCount: req.user.referral_count,
     referralRank: userReferralRank,
+    marketingEmailOptIn: Boolean(req.user.marketing_email_opt_in),
     pictureUrl: req.user.google_picture_url,
+    hasPassword: Boolean(req.user.has_password),
     leaders: formattedLeaders,
     participants,
     referralUrl: `${appBaseUrl}/signup.html?ref=${encodeURIComponent(req.user.referral_code)}`,
@@ -439,8 +541,382 @@ app.get('/api/me', requireAuth, async (req, res) => {
   });
 });
 
-app.post('/api/login', authRateLimit, (req, res) => {
-  res.status(501).json({ error: 'Email and password sign-in is not enabled yet. Continue with Google instead.' });
+app.post('/api/preferences', requireAuth, async (req, res) => {
+  const optedIn = req.body && req.body.marketingEmailOptIn === true;
+  const now = new Date().toISOString();
+  await db.run(`
+    UPDATE users
+    SET marketing_email_opt_in = ?,
+        marketing_email_opt_in_at = CASE WHEN ? THEN ? ELSE marketing_email_opt_in_at END,
+        marketing_email_opt_out_at = CASE WHEN ? THEN NULL ELSE ? END
+    WHERE id = ?
+  `, [optedIn, optedIn, now, optedIn, now, req.user.id]);
+  res.json({ marketingEmailOptIn: optedIn });
+});
+
+app.get('/email/unsubscribe', async (req, res) => {
+  const userId = Number(req.query.user);
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!Number.isSafeInteger(userId) || userId < 1 || !/^[a-f0-9]{64}$/.test(token)) {
+    return res.status(400).send('This unsubscribe link is invalid or expired.');
+  }
+  const user = await db.get('SELECT id, email FROM users WHERE id = ?', [userId]);
+  if (!user || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(createUnsubscribeToken(user)))) {
+    return res.status(400).send('This unsubscribe link is invalid or expired.');
+  }
+  res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html>
+    <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Email preferences | DART.ng</title>
+    <body style="font:16px Arial,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#18181b">
+      <h1>Unsubscribe from DART updates?</h1>
+      <p>You will stop receiving optional product news, launch announcements, and offers. Essential account messages may still be sent.</p>
+      <form method="post" action="/email/unsubscribe">
+        <input type="hidden" name="user" value="${userId}">
+        <input type="hidden" name="token" value="${token}">
+        <button style="background:#ffc82c;border:0;border-radius:8px;padding:12px 18px;font-weight:bold;cursor:pointer">Unsubscribe</button>
+      </form>
+    </body></html>`);
+});
+
+app.post('/email/unsubscribe', async (req, res) => {
+  const userId = Number(req.body && req.body.user);
+  const token = typeof (req.body && req.body.token) === 'string' ? req.body.token : '';
+  if (!Number.isSafeInteger(userId) || userId < 1 || !/^[a-f0-9]{64}$/.test(token)) {
+    return res.status(400).send('This unsubscribe link is invalid or expired.');
+  }
+  const user = await db.get('SELECT id, email FROM users WHERE id = ?', [userId]);
+  if (!user || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(createUnsubscribeToken(user)))) {
+    return res.status(400).send('This unsubscribe link is invalid or expired.');
+  }
+  await db.run(
+    'UPDATE users SET marketing_email_opt_in = FALSE, marketing_email_opt_out_at = ? WHERE id = ?',
+    [new Date().toISOString(), userId],
+  );
+  res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html>
+    <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Unsubscribed | DART.ng</title>
+    <body style="font:16px Arial,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#18181b">
+      <h1>You're unsubscribed</h1><p>You will no longer receive optional DART updates at this email address.</p>
+      <a href="/">Return to DART.ng</a>
+    </body></html>`);
+});
+
+app.get(['/admin', '/admin.html'], requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(path.join(__dirname, 'admin.html'));
+});
+
+app.get('/api/admin/summary', requireAdmin, async (req, res) => {
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const summary = await db.get(`
+    SELECT COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN lower(interest) = 'rider' THEN 1 ELSE 0 END), 0) AS rider_count,
+      COALESCE(SUM(CASE WHEN lower(interest) IN ('sender', 'receiver', 'all') THEN 1 ELSE 0 END), 0) AS customer_count,
+      COALESCE(SUM(CASE WHEN lower(interest) NOT IN ('sender', 'receiver', 'rider', 'all') THEN 1 ELSE 0 END), 0) AS other_interest_count,
+      COALESCE(SUM(CASE WHEN marketing_email_opt_in = TRUE THEN 1 ELSE 0 END), 0) AS opted_in_count,
+      COALESCE(SUM(CASE WHEN referred_by IS NOT NULL THEN 1 ELSE 0 END), 0) AS referred_signup_count,
+      COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS last_seven_days
+    FROM users
+  `, [sevenDaysAgo]);
+  const growth = await db.all(`
+    SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS registrations
+    FROM users
+    WHERE created_at >= ?
+    GROUP BY substr(created_at, 1, 10)
+    ORDER BY day
+  `, [sevenDaysAgo]);
+  const launch = await db.get(`
+    SELECT
+      COALESCE(SUM(CASE WHEN launch_status = 'waitlisted' THEN 1 ELSE 0 END), 0) AS waitlisted,
+      COALESCE(SUM(CASE WHEN launch_status = 'invited' THEN 1 ELSE 0 END), 0) AS invited
+    FROM users
+  `);
+  res.set('Cache-Control', 'no-store').json({
+    total: Number(summary.total),
+    riderCount: Number(summary.rider_count),
+    customerCount: Number(summary.customer_count),
+    otherInterestCount: Number(summary.other_interest_count),
+    optedInCount: Number(summary.opted_in_count),
+    referredSignupCount: Number(summary.referred_signup_count),
+    lastSevenDays: Number(summary.last_seven_days),
+    launchWaitlisted: Number(launch.waitlisted),
+    launchInvited: Number(launch.invited),
+    growth: growth.map((row) => ({ day: row.day, registrations: Number(row.registrations) })),
+  });
+});
+
+function getAdminUserFilters(query) {
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : '';
+  const interest = typeof query.interest === 'string' ? query.interest.trim().slice(0, 40) : '';
+  const launchStatus = typeof query.launchStatus === 'string' ? query.launchStatus : '';
+  const conditions = [];
+  const parameters = [];
+  if (search) {
+    conditions.push('(lower(name) LIKE lower(?) OR lower(email) LIKE lower(?) OR lower(referral_code) LIKE lower(?))');
+    const pattern = `%${search}%`;
+    parameters.push(pattern, pattern, pattern);
+  }
+  if (interest) {
+    conditions.push('lower(interest) = lower(?)');
+    parameters.push(interest);
+  }
+  if (launchStatus === 'waitlisted' || launchStatus === 'invited') {
+    conditions.push('launch_status = ?');
+    parameters.push(launchStatus);
+  }
+  return { where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', parameters };
+}
+
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  const { where, parameters } = getAdminUserFilters(req.query);
+  const limitValue = Number(req.query.limit);
+  const offsetValue = Number(req.query.offset);
+  const limit = Number.isInteger(limitValue) ? Math.min(Math.max(limitValue, 1), 100) : 50;
+  const offset = Number.isInteger(offsetValue) ? Math.max(offsetValue, 0) : 0;
+  const users = await db.all(`
+    SELECT id, name, email, interest, queue_number AS "queueNumber",
+      referral_count AS "referralCount", launch_status AS "launchStatus",
+      marketing_email_opt_in AS "marketingEmailOptIn", created_at AS "createdAt"
+    FROM users ${where}
+    ORDER BY queue_number ASC
+    LIMIT ? OFFSET ?
+  `, [...parameters, limit, offset]);
+  const count = await db.get(`SELECT COUNT(*) AS total FROM users ${where}`, parameters);
+  res.set('Cache-Control', 'no-store').json({
+    users: users.map((user) => ({ ...user, marketingEmailOptIn: Boolean(user.marketingEmailOptIn) })),
+    total: Number(count.total),
+    limit,
+    offset,
+  });
+});
+
+function csvCell(value) {
+  let text = String(value == null ? '' : value);
+  if (/^[\t\r\n ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+app.get('/api/admin/export.csv', requireAdmin, async (req, res) => {
+  const { where, parameters } = getAdminUserFilters(req.query);
+  const users = await db.all(`
+    SELECT id, name, email, interest, queue_number, referral_count, launch_status,
+      marketing_email_opt_in, created_at
+    FROM users ${where}
+    ORDER BY queue_number ASC
+    LIMIT 5000
+  `, parameters);
+  const headers = ['id', 'name', 'email', 'interest', 'queue_number', 'referral_count', 'launch_status', 'marketing_email_opt_in', 'created_at'];
+  const csv = [headers, ...users.map((user) => headers.map((header) => user[header]))]
+    .map((row) => row.map(csvCell).join(','))
+    .join('\r\n');
+  res.set({
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="dart-registrations.csv"',
+  }).send(csv);
+});
+
+app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
+  const requestedIds = req.body && req.body.userIds;
+  if (!Array.isArray(requestedIds) || requestedIds.length < 1 || requestedIds.length > 50
+    || requestedIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+    return res.status(400).json({ error: 'Select between 1 and 50 valid users.' });
+  }
+  const userIds = [...new Set(requestedIds)];
+  const placeholders = userIds.map(() => '?').join(', ');
+  const users = await db.all(`
+    SELECT id, name, email, marketing_email_opt_in, launch_status
+    FROM users WHERE id IN (${placeholders})
+  `, userIds);
+  let sent = 0;
+  let skipped = userIds.length - users.length;
+  let failed = 0;
+  for (const user of users) {
+    if (!user.marketing_email_opt_in) {
+      skipped += 1;
+      continue;
+    }
+    const currentConsent = await db.get('SELECT marketing_email_opt_in FROM users WHERE id = ?', [user.id]);
+    if (!currentConsent || !currentConsent.marketing_email_opt_in) {
+      skipped += 1;
+      continue;
+    }
+    try {
+      const result = await sendTrackedEmail({
+        user,
+        emailType: 'launch_invitation',
+        eventKey: `launch-invitation:${user.id}`,
+        subject: 'Your DART launch invitation is here',
+        marketing: true,
+        content: {
+          heading: 'Your DART launch invitation is here',
+          paragraphs: ['You are invited to be among the first to try DART. We will share the next steps as launch access opens.'],
+          buttonText: 'Visit DART.ng',
+          buttonUrl: appBaseUrl,
+        },
+      });
+      await db.run(
+        "UPDATE users SET launch_status = 'invited', launch_invited_at = COALESCE(launch_invited_at, ?) WHERE id = ?",
+        [new Date().toISOString(), user.id],
+      );
+      if (result.sent) sent += 1;
+      else skipped += 1;
+    } catch (error) {
+      failed += 1;
+      console.error('Launch invitation email delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+    }
+  }
+  res.json({ sent, skipped, failed });
+});
+
+app.post('/api/admin/announcements', requireAdmin, async (req, res) => {
+  const subject = typeof (req.body && req.body.subject) === 'string' ? req.body.subject.trim() : '';
+  const message = typeof (req.body && req.body.message) === 'string' ? req.body.message.trim() : '';
+  if (!subject || subject.length > 160 || /[\r\n]/.test(subject) || !message || message.length > 4000) {
+    return res.status(400).json({ error: 'Enter a subject (up to 160 characters) and message (up to 4,000 characters).' });
+  }
+  const announcement = await db.get(`
+    INSERT INTO announcements (subject, message, sent_count, created_at)
+    VALUES (?, ?, 0, ?)
+    RETURNING id
+  `, [subject, message, new Date().toISOString()]);
+  res.status(201).json({ id: Number(announcement.id) });
+});
+
+app.get('/api/admin/announcements', requireAdmin, async (req, res) => {
+  const announcements = await db.all(`
+    SELECT a.id, a.subject, a.sent_count AS "sentCount", a.created_at AS "createdAt",
+      (SELECT COUNT(*) FROM users u
+        WHERE u.marketing_email_opt_in = TRUE
+          AND NOT EXISTS (
+            SELECT 1 FROM email_events e
+            WHERE e.event_key = 'announcement:' || CAST(a.id AS TEXT) || ':user:' || CAST(u.id AS TEXT)
+              AND e.status = 'sent'
+          )
+      ) AS remaining
+    FROM announcements a
+    ORDER BY a.id DESC
+    LIMIT 20
+  `);
+  res.set('Cache-Control', 'no-store').json({
+    announcements: announcements.map((item) => ({
+      ...item,
+      id: Number(item.id),
+      sentCount: Number(item.sentCount),
+      remaining: Number(item.remaining),
+    })),
+  });
+});
+
+app.post('/api/admin/announcements/:id/send-next', requireAdmin, async (req, res) => {
+  const announcementId = Number(req.params.id);
+  if (!Number.isSafeInteger(announcementId) || announcementId < 1) {
+    return res.status(400).json({ error: 'Invalid announcement.' });
+  }
+  const announcement = await db.get('SELECT id, subject, message FROM announcements WHERE id = ?', [announcementId]);
+  if (!announcement) return res.status(404).json({ error: 'Announcement not found.' });
+  const eventPrefix = `announcement:${announcementId}:user:`;
+  const recipients = await db.all(`
+    SELECT u.id, u.name, u.email
+    FROM users u
+    WHERE u.marketing_email_opt_in = TRUE
+      AND NOT EXISTS (
+        SELECT 1 FROM email_events e
+        WHERE e.event_key = ? || CAST(u.id AS TEXT) AND e.status = 'sent'
+      )
+    ORDER BY u.id ASC
+    LIMIT 10
+  `, [eventPrefix]);
+  let sent = 0;
+  let failed = 0;
+  for (const recipient of recipients) {
+    const currentConsent = await db.get('SELECT marketing_email_opt_in FROM users WHERE id = ?', [recipient.id]);
+    if (!currentConsent || !currentConsent.marketing_email_opt_in) continue;
+    try {
+      const result = await sendTrackedEmail({
+        user: recipient,
+        emailType: 'announcement',
+        eventKey: `${eventPrefix}${recipient.id}`,
+        subject: announcement.subject,
+        marketing: true,
+        content: {
+          heading: announcement.subject,
+          paragraphs: [announcement.message],
+          buttonText: 'Visit DART.ng',
+          buttonUrl: appBaseUrl,
+        },
+      });
+      if (result.sent) sent += 1;
+    } catch (error) {
+      failed += 1;
+      console.error('Announcement email delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+    }
+  }
+  if (sent) {
+    await db.run('UPDATE announcements SET sent_count = sent_count + ? WHERE id = ?', [sent, announcementId]);
+  }
+  const remaining = await db.get(`
+    SELECT COUNT(*) AS total
+    FROM users u
+    WHERE u.marketing_email_opt_in = TRUE
+      AND NOT EXISTS (
+        SELECT 1 FROM email_events e
+        WHERE e.event_key = ? || CAST(u.id AS TEXT) AND e.status = 'sent'
+      )
+  `, [eventPrefix]);
+  res.json({ sent, failed, remaining: Number(remaining.total) });
+});
+
+app.post('/api/login', authRateLimit, async (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!email || email.length > 254 || !password || password.length > 128) {
+    return res.status(401).json({ error: 'Email or password is incorrect.' });
+  }
+
+  const user = await db.get(
+    'SELECT id, password_hash, password_salt FROM users WHERE lower(email) = lower(?)',
+    [email],
+  );
+  if (!user || !await verifyPassword(password, user.password_salt, user.password_hash)) {
+    return res.status(401).json({ error: 'Email or password is incorrect.' });
+  }
+
+  const sessionToken = await createSession(user.id);
+  setSessionCookie(res, sessionToken);
+  res.json({ signedIn: true });
+});
+
+app.post('/api/password', authRateLimit, requireAuth, async (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (password.length < 8 || password.length > 128) {
+    return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+  }
+
+  const passwordDetails = await hashPassword(password);
+  await db.run(
+    'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?',
+    [passwordDetails.hash, passwordDetails.salt, req.user.id],
+  );
+  try {
+    await sendTrackedEmail({
+      user: req.user,
+      emailType: 'password_security',
+      eventKey: `password-security:${req.user.id}:${crypto.randomUUID()}`,
+      subject: 'Your DART password was updated',
+      content: {
+        heading: 'Your password was updated',
+        paragraphs: ['A password was created or changed for your DART account. If you did not make this change, sign in and update your account security.'],
+        buttonText: 'Open DART',
+        buttonUrl: appBaseUrl,
+      },
+    });
+  } catch (error) {
+    console.error('Password security email delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+  }
+  res.json({ passwordSet: true });
 });
 
 app.post('/api/logout', requireAuth, async (req, res) => {
@@ -457,6 +933,11 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
   if (req.query.legalVersion !== legalVersion) {
     return res.redirect('/signup.html?oauthError=legal');
   }
+  const allowedInterests = new Set(['sender', 'receiver', 'rider', 'all']);
+  const interest = typeof req.query.interest === 'string' ? req.query.interest : '';
+  if (!allowedInterests.has(interest)) {
+    return res.redirect('/signup.html?oauthError=interest');
+  }
 
   const rawReferralCode = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
   if (rawReferralCode.length > 64) {
@@ -471,14 +952,17 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
 
   const now = Math.floor(Date.now() / 1000);
   const legalAcceptedAt = new Date(now * 1000).toISOString();
+  const marketingOptIn = req.query.marketingOptIn === '1';
   await db.run('DELETE FROM oauth_states WHERE expires_at <= ?', [now]);
   const state = crypto.randomBytes(32).toString('base64url');
-  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version) VALUES (?, ?, ?, ?, ?)', [
+  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest) VALUES (?, ?, ?, ?, ?, ?, ?)', [
     hash(state),
     referrer ? referrer.referral_code : null,
     now + 10 * 60,
     legalAcceptedAt,
     legalVersion,
+    marketingOptIn,
+    interest,
   ]);
   const authorizationUrl = googleClient.generateAuthUrl({
     access_type: 'online',
@@ -496,7 +980,7 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
 
   const stateHash = hash(req.query.state);
   const now = Math.floor(Date.now() / 1000);
-  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version FROM oauth_states WHERE state_hash = ?', [stateHash]);
+  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest FROM oauth_states WHERE state_hash = ?', [stateHash]);
   await db.run('DELETE FROM oauth_states WHERE state_hash = ?', [stateHash]);
   if (!stateRow || stateRow.expires_at <= now) {
     return res.redirect('/signup.html?oauthError=failed');
@@ -528,18 +1012,68 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
       throw new Error('Google account email is not verified.');
     }
 
-    const user = await createOrFindUser({
+    const registration = await createOrFindUser({
       googleSub: profile.sub,
       email: profile.email.trim().toLowerCase(),
       name: typeof profile.name === 'string' ? profile.name.trim().slice(0, 200) : '',
       pictureUrl: getGooglePictureUrl(profile.picture),
       referralCode: stateRow.referral_code,
+      interest: stateRow.interest,
     });
-    await db.run('UPDATE users SET legal_accepted_at = ?, legal_version = ? WHERE id = ?', [
+    const user = registration.user;
+    const marketingOptIn = Boolean(stateRow.marketing_email_opt_in);
+    const consentUpdatedAt = new Date().toISOString();
+    await db.run(`UPDATE users
+      SET legal_accepted_at = ?, legal_version = ?,
+          marketing_email_opt_in = CASE WHEN ? THEN TRUE ELSE marketing_email_opt_in END,
+          marketing_email_opt_in_at = CASE WHEN ? THEN ? ELSE marketing_email_opt_in_at END,
+          marketing_email_opt_out_at = CASE WHEN ? THEN NULL ELSE marketing_email_opt_out_at END
+      WHERE id = ?`, [
       stateRow.legal_accepted_at,
       stateRow.legal_version,
+      marketingOptIn,
+      marketingOptIn,
+      consentUpdatedAt,
+      marketingOptIn,
       user.id,
     ]);
+    if (registration.isNew) {
+      try {
+        await sendTrackedEmail({
+          user,
+          emailType: 'welcome',
+          eventKey: `welcome:${user.id}`,
+          subject: "You're officially part of the DART crew!",
+          content: {
+            heading: "You're officially part of the DART crew!",
+            paragraphs: [`Your waitlist number is #${user.queue_number}. We'll keep you posted as launch gets closer.`],
+            buttonText: 'View your waitlist',
+            buttonUrl: `${appBaseUrl}/waitlist`,
+          },
+        });
+      } catch (error) {
+        console.error('Welcome email delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+      }
+    }
+    if (registration.referrer && [1, 5, 10].includes(Number(registration.referrer.referral_count))) {
+      try {
+        const milestone = Number(registration.referrer.referral_count);
+        await sendTrackedEmail({
+          user: registration.referrer,
+          emailType: 'referral_milestone',
+          eventKey: `referral-milestone:${registration.referrer.id}:${milestone}`,
+          subject: milestone === 1 ? 'Your first friend joined DART!' : `You reached ${milestone} DART referrals!`,
+          content: {
+            heading: milestone === 1 ? 'Your first friend joined DART!' : `${milestone} friends joined your DART crew!`,
+            paragraphs: [`Your referral link has brought ${milestone} ${milestone === 1 ? 'person' : 'people'} onto the waitlist. Thanks for helping the DART community grow.`],
+            buttonText: 'View your waitlist',
+            buttonUrl: `${appBaseUrl}/waitlist`,
+          },
+        });
+      } catch (error) {
+        console.error('Referral milestone email delivery failed:', error.code || 'EMAIL_SEND_FAILED');
+      }
+    }
     const sessionToken = await createSession(user.id);
     setSessionCookie(res, sessionToken);
     res.redirect('/waitlist');
