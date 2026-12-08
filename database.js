@@ -187,6 +187,14 @@ class AppDatabase {
       this.sqlite.exec('ALTER TABLE email_templates ADD COLUMN html_body TEXT');
     }
     this.sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS email_template_images (
+        id TEXT PRIMARY KEY,
+        content_type TEXT NOT NULL,
+        image_data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    `);
+    this.sqlite.exec(`
       CREATE TABLE IF NOT EXISTS email_events (
         event_key TEXT PRIMARY KEY,
         email_type TEXT NOT NULL,

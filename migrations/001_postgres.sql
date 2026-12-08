@@ -100,6 +100,13 @@ CREATE TABLE IF NOT EXISTS email_templates (
 
 ALTER TABLE email_templates ADD COLUMN IF NOT EXISTS html_body TEXT;
 
+CREATE TABLE IF NOT EXISTS email_template_images (
+  id TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  image_data BYTEA NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS email_events (
   event_key TEXT PRIMARY KEY,
   email_type TEXT NOT NULL,

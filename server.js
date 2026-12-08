@@ -130,6 +130,24 @@ function hash(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+function isValidEmailImage(contentType, data) {
+  if (!Buffer.isBuffer(data)) return false;
+  if (contentType === 'image/png') {
+    return data.length >= 8 && data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+  }
+  if (contentType === 'image/jpeg') {
+    return data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  }
+  if (contentType === 'image/gif') {
+    const signature = data.toString('ascii', 0, 6);
+    return signature === 'GIF87a' || signature === 'GIF89a';
+  }
+  return contentType === 'image/webp'
+    && data.length >= 12
+    && data.toString('ascii', 0, 4) === 'RIFF'
+    && data.toString('ascii', 8, 12) === 'WEBP';
+}
+
 function getUnsubscribeUrl(user) {
   const token = createUnsubscribeToken(user);
   const url = new URL('/email/unsubscribe', appBaseUrl);
@@ -790,6 +808,34 @@ app.delete('/api/admin/email-templates/:id', requireAdmin, async (req, res) => {
   const deleted = db.isPostgres ? result.rowCount : result.changes;
   if (!deleted) return res.status(404).json({ error: 'Email template not found.' });
   res.status(204).end();
+});
+
+app.post('/api/admin/email-template-images', requireAdmin, express.raw({ type: () => true, limit: '1mb' }), async (req, res) => {
+  const contentType = String(req.get('Content-Type') || '').split(';', 1)[0].trim().toLowerCase();
+  if (!isValidEmailImage(contentType, req.body)) {
+    return res.status(415).json({ error: 'Upload a valid PNG, JPEG, GIF, or WebP image.' });
+  }
+  const id = crypto.randomBytes(24).toString('base64url');
+  await db.run(
+    'INSERT INTO email_template_images (id, content_type, image_data, created_at) VALUES (?, ?, ?, ?)',
+    [id, contentType, req.body, new Date().toISOString()],
+  );
+  res.status(201).json({ url: new URL(`/email-assets/${id}`, appBaseUrl).toString() });
+});
+
+app.get('/email-assets/:id', async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{32}$/.test(req.params.id)) return res.status(404).end();
+  const image = await db.get('SELECT content_type, image_data FROM email_template_images WHERE id = ?', [req.params.id]);
+  if (!image || !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(image.content_type)) {
+    return res.status(404).end();
+  }
+  res.set({
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Content-Type': image.content_type,
+    'Content-Disposition': 'inline',
+    'Cross-Origin-Resource-Policy': 'cross-origin',
+    'X-Content-Type-Options': 'nosniff',
+  }).send(image.image_data);
 });
 
 app.post('/api/admin/invitations', requireAdmin, async (req, res) => {

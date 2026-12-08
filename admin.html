@@ -163,6 +163,31 @@
     .email-code-help { margin: 0 0 8px; color: #85867e; font-size: 10px; line-height: 1.5; }
     textarea.html-source { min-height: 420px; }
     .html-character-count { color: #92938c; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .email-html-editor { overflow: hidden; border: 1px solid #242520; border-radius: 8px; background: #1e1f1c; }
+    .email-html-toolbar { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 9px 5px 13px; border-bottom: 1px solid #34352f; background: #252621; }
+    .email-html-file { display: flex; align-items: center; gap: 8px; color: #d7d7d0; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .email-html-file-icon { color: #e58b65; font-size: 12px; }
+    .email-html-toolbar-note { color: #96978f; font-size: 10px; }
+    .email-html-body { height: 420px; display: grid; grid-template-columns: 46px minmax(0, 1fr); }
+    .email-html-lines { overflow: hidden; padding: 14px 10px 14px 0; border-right: 1px solid #34352f; background: #1e1f1c; color: #74756e; text-align: right; user-select: none; }
+    .email-html-lines pre, .email-html-highlight { margin: 0; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; }
+    .email-html-surface { position: relative; min-width: 0; overflow: hidden; }
+    pre.email-html-highlight { position: absolute; inset: 0; overflow: hidden; padding: 14px 16px; background: #1e1f1c; color: #deded7; pointer-events: none; white-space: pre; }
+    textarea.html-source.email-html-input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 14px 16px; resize: none; border: 0; border-radius: 0; outline: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: #f1f0e9; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; overflow-wrap: normal; }
+    textarea.html-source.email-html-input:focus { border: 0; box-shadow: none; }
+    textarea.html-source.email-html-input::selection { color: transparent; background: rgba(246,201,27,.28); }
+    .email-html-surface:focus-within { box-shadow: inset 0 0 0 1px rgba(246,201,27,.65); }
+    .html-token-comment { color: #7d858f; }
+    .html-token-doctype { color: #c99b73; }
+    .html-token-bracket { color: #8d929a; }
+    .html-token-tag { color: #e1848a; }
+    .html-token-attribute { color: #d6bd78; }
+    .html-token-string { color: #a7c985; }
+    .email-html-editor.is-dragging { outline: 2px solid #f6c91b; outline-offset: 3px; }
+    .email-html-statusbar { min-height: 31px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 11px; border-top: 1px solid #34352f; background: #252621; color: #9a9b93; font-size: 10px; }
+    .email-html-statusbar .status { min-height: 0; margin: 0; color: inherit; font-size: 10px; }
+    .email-html-statusbar .status.error { color: #efa29b; }
+    .email-html-statusbar .status.success { color: #a7c985; }
     .preview-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fafaf8; }
     .preview-top { min-height: 41px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border-bottom: 1px solid var(--line); background: #fff; color: #6f706a; font-size: 10px; }
     .preview-title { color: #4a4b45; font-size: 11px; font-weight: 680; }
@@ -399,8 +424,28 @@
                         <label for="templateHtml">Email content <span class="subtle">HTML</span></label>
                         <span id="htmlCharacterCount" class="html-character-count">0 / 100,000</span>
                       </div>
-                      <p class="email-code-help">Paste your HTML, or start with a DART-branded template. Inline styles work best in email.</p>
-                      <textarea id="templateHtml" class="html-source" maxlength="100000" required spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="HTML email source" placeholder="Paste a complete HTML email or an HTML fragment here."></textarea>
+                      <p class="email-code-help">Edit the HTML directly. Use Tab to indent, and place the cursor where an image should go before uploading or dropping it.</p>
+                      <div id="emailHtmlEditor" class="email-html-editor">
+                        <div class="email-html-toolbar">
+                          <span class="email-html-file"><span class="email-html-file-icon" aria-hidden="true">&lt;/&gt;</span>template.html</span>
+                          <div class="table-toolbar-right">
+                            <span class="email-html-toolbar-note">Drop at the cursor or upload</span>
+                            <button id="uploadTemplateImageButton" class="button secondary small" type="button">Upload image</button>
+                            <input id="templateImageFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+                          </div>
+                        </div>
+                        <div class="email-html-body">
+                          <div class="email-html-lines" aria-hidden="true"><pre id="htmlLineNumbers">1</pre></div>
+                          <div class="email-html-surface">
+                            <pre id="htmlCodeHighlight" class="email-html-highlight" aria-hidden="true"><code id="htmlCodeTokens"></code></pre>
+                            <textarea id="templateHtml" class="html-source email-html-input" maxlength="100000" required spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="HTML email source" placeholder="Paste a complete HTML email or an HTML fragment here."></textarea>
+                          </div>
+                        </div>
+                        <div class="email-html-statusbar">
+                          <span id="imageUploadStatus" class="status" role="status" aria-live="polite">Images use public links; upload only images intended for email.</span>
+                          <span>HTML&nbsp; · &nbsp;UTF-8</span>
+                        </div>
+                      </div>
                       <div class="html-source-meta">
                         <button id="starterTemplateButton" class="button secondary small" type="button">Use DART starter</button>
                         <span class="subtle">Scripts and forms are not allowed.</span>
@@ -466,6 +511,7 @@
     let currentSummary = null;
     let templates = [];
     let editingTemplateId = null;
+    let imageInsertionRange = null;
     const pageSize = 50;
 
     async function request(url, options) {
@@ -681,6 +727,43 @@
       return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    function highlightHtmlSource(source) {
+      return String(source).split(/(<!--[\s\S]*?-->|<!doctype\b[^>]*>|<\/?[a-z][^>]*>)/gi).map((token) => {
+        if (/^<!--/.test(token)) return `<span class="html-token-comment">${escapeTemplateHtml(token)}</span>`;
+        if (/^<!doctype\b/i.test(token)) return `<span class="html-token-doctype">${escapeTemplateHtml(token)}</span>`;
+        const tag = token.match(/^(<\/?)([a-z][\w:-]*)([\s\S]*?)(\/?>)$/i);
+        if (!tag) return escapeTemplateHtml(token);
+        const [, bracket, name, attributes, closing] = tag;
+        let highlightedAttributes = '';
+        let lastIndex = 0;
+        const attributePattern = /([^\s=/>]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+)/g;
+        for (const match of attributes.matchAll(attributePattern)) {
+          highlightedAttributes += escapeTemplateHtml(attributes.slice(lastIndex, match.index));
+          highlightedAttributes += `<span class="html-token-attribute">${escapeTemplateHtml(match[1])}</span>${escapeTemplateHtml(match[2])}<span class="html-token-string">${escapeTemplateHtml(match[3])}</span>`;
+          lastIndex = match.index + match[0].length;
+        }
+        highlightedAttributes += escapeTemplateHtml(attributes.slice(lastIndex));
+        return `<span class="html-token-bracket">${escapeTemplateHtml(bracket)}</span><span class="html-token-tag">${escapeTemplateHtml(name)}</span>${highlightedAttributes}<span class="html-token-bracket">${escapeTemplateHtml(closing)}</span>`;
+      }).join('');
+    }
+
+    function updateCodeEditor() {
+      const source = document.getElementById('templateHtml').value;
+      document.getElementById('htmlLineNumbers').textContent = Array.from(
+        { length: source.split('\n').length },
+        (_value, index) => String(index + 1),
+      ).join('\n');
+      document.getElementById('htmlCodeTokens').innerHTML = highlightHtmlSource(source);
+    }
+
+    function syncCodeEditorScroll() {
+      const textarea = document.getElementById('templateHtml');
+      const highlight = document.getElementById('htmlCodeHighlight');
+      document.getElementById('htmlLineNumbers').style.transform = `translateY(${-textarea.scrollTop}px)`;
+      highlight.scrollTop = textarea.scrollTop;
+      highlight.scrollLeft = textarea.scrollLeft;
+    }
+
     function legacyTemplateHtml(template) {
       const paragraphs = String(template.message || '')
         .split(/\r?\n\s*\r?\n/)
@@ -739,7 +822,7 @@
         else if (/<\/html\s*>/i.test(html)) html = html.replace(/<\/html\s*>/i, `${footer}</html>`);
         else html += footer;
       }
-      const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https://dart.ng https://*.dart.ng; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">`;
+      const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: ${window.location.origin} https://dart.ng https://*.dart.ng; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">`;
       if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (head) => `${head}${policy}`);
       if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (root) => `${root}<head>${policy}</head>`);
       return `<!doctype html><html><head>${policy}</head><body>${html}</body></html>`;
@@ -751,6 +834,7 @@
       document.getElementById('templateHtml').value = template
         ? (template.htmlBody || legacyTemplateHtml(template))
         : '';
+      updateCodeEditor();
       document.getElementById('templateMessage').value = template?.message || '';
       document.querySelector('.plain-text-details').open = Boolean(template?.message);
       editingTemplateId = template ? template.id : null;
@@ -778,6 +862,49 @@
         .replace(/\{\{\s*referralCode\s*\}\}/g, 'ADA-DART')}`;
       document.getElementById('htmlCharacterCount').textContent = `${source.length.toLocaleString()} / 100,000`;
       document.getElementById('previewFrame').srcdoc = previewHtmlDocument(source || '<p style="padding:24px;font-family:Arial,sans-serif;color:#777872">Paste HTML or insert the DART starter to preview your email.</p>');
+    }
+
+    function insertHtmlAtSelection(textarea, value, range = null) {
+      const start = range ? range.start : textarea.selectionStart;
+      const end = range ? range.end : textarea.selectionEnd;
+      textarea.setRangeText(value, start, end, 'end');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.focus();
+    }
+
+    async function uploadTemplateImage(file) {
+      const status = document.getElementById('imageUploadStatus');
+      const uploadButton = document.getElementById('uploadTemplateImageButton');
+      const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+      if (!allowedTypes.has(file.type)) {
+        showStatus(status, 'Choose a PNG, JPEG, GIF, or WebP image.', true);
+        return;
+      }
+      if (file.size > 1024 * 1024) {
+        showStatus(status, 'Images must be 1 MB or smaller.', true);
+        return;
+      }
+
+      uploadButton.disabled = true;
+      showStatus(status, 'Uploading image…', false);
+      try {
+        const result = await request('/api/admin/email-template-images', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type },
+          body: file,
+        });
+        const alt = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 160) || 'Email image';
+        const markup = `<img src="${escapeTemplateHtml(result.url)}" alt="${escapeTemplateHtml(alt)}" style="display:block;max-width:100%;height:auto;border:0">\n`;
+        insertHtmlAtSelection(document.getElementById('templateHtml'), markup, imageInsertionRange);
+        imageInsertionRange = null;
+        setEditorMode('code');
+        showStatus(status, 'Image uploaded and inserted at the cursor.', false);
+      } catch (error) {
+        showStatus(status, error.message || 'Image upload failed. Try again.', true);
+      } finally {
+        uploadButton.disabled = false;
+        document.getElementById('templateImageFile').value = '';
+      }
     }
 
     function renderTemplateList() {
@@ -990,16 +1117,65 @@
       if (!document.getElementById('templateMessage').value) {
         document.getElementById('templateMessage').value = 'Hi {{firstName}},\n\nThanks for joining the DART crew. We will keep you posted about what is next.\n\nExplore DART: https://dart.ng';
       }
+      updateCodeEditor();
       updatePreview();
       setEditorMode('preview');
     });
-    document.getElementById('templateHtml').addEventListener('paste', () => {
+    const templateHtml = document.getElementById('templateHtml');
+    const templateImageFile = document.getElementById('templateImageFile');
+    const emailHtmlEditor = document.getElementById('emailHtmlEditor');
+    document.getElementById('uploadTemplateImageButton').addEventListener('click', () => {
+      imageInsertionRange = { start: templateHtml.selectionStart, end: templateHtml.selectionEnd };
+      templateImageFile.click();
+    });
+    templateImageFile.addEventListener('change', () => {
+      if (templateImageFile.files[0]) uploadTemplateImage(templateImageFile.files[0]);
+    });
+    emailHtmlEditor.addEventListener('dragover', (event) => {
+      if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+      event.preventDefault();
+      emailHtmlEditor.classList.add('is-dragging');
+    });
+    emailHtmlEditor.addEventListener('dragleave', (event) => {
+      if (!emailHtmlEditor.contains(event.relatedTarget)) emailHtmlEditor.classList.remove('is-dragging');
+    });
+    emailHtmlEditor.addEventListener('drop', (event) => {
+      emailHtmlEditor.classList.remove('is-dragging');
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      imageInsertionRange = { start: templateHtml.selectionStart, end: templateHtml.selectionEnd };
+      uploadTemplateImage(event.dataTransfer.files[0]);
+    });
+    templateHtml.addEventListener('scroll', syncCodeEditorScroll);
+    templateHtml.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          if (templateHtml.selectionStart !== templateHtml.selectionEnd) return;
+          const lineStart = templateHtml.value.lastIndexOf('\n', templateHtml.selectionStart - 1) + 1;
+          const leading = templateHtml.value.slice(lineStart, templateHtml.selectionStart);
+          const remove = leading.endsWith('  ') ? 2 : leading.endsWith(' ') ? 1 : 0;
+          if (remove) insertHtmlAtSelection(templateHtml, '', { start: templateHtml.selectionStart - remove, end: templateHtml.selectionStart });
+        } else {
+          insertHtmlAtSelection(templateHtml, '  ');
+        }
+      } else if (event.key === 'Enter') {
+        const lineStart = templateHtml.value.lastIndexOf('\n', templateHtml.selectionStart - 1) + 1;
+        const indent = templateHtml.value.slice(lineStart, templateHtml.selectionStart).match(/^\s*/)[0];
+        event.preventDefault();
+        insertHtmlAtSelection(templateHtml, `\n${indent}`);
+      }
+    });
+    templateHtml.addEventListener('paste', () => {
       window.setTimeout(() => {
         updatePreview();
         setEditorMode('preview');
       }, 0);
     });
-    document.getElementById('templateForm').addEventListener('input', updatePreview);
+    document.getElementById('templateForm').addEventListener('input', (event) => {
+      if (event.target === templateHtml) updateCodeEditor();
+      updatePreview();
+    });
     document.querySelectorAll('[data-editor-mode]').forEach((button) => {
       button.addEventListener('click', () => setEditorMode(button.dataset.editorMode));
     });
