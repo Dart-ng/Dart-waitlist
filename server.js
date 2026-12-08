@@ -206,11 +206,17 @@ function getAdminEmailAllowlist() {
     .filter(Boolean));
 }
 
+function getSignupRedirect(error, returnTo = '/waitlist') {
+  const query = new URLSearchParams({ oauthError: error });
+  if (returnTo === '/admin') query.set('returnTo', '/admin');
+  return `/signup.html?${query}`;
+}
+
 async function requireAdmin(req, res, next) {
   const user = await getSessionUser(req);
   if (!user) {
     if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Please sign in to continue.' });
-    return res.redirect('/signup.html');
+    return res.redirect('/signup.html?returnTo=%2Fadmin');
   }
   const admins = getAdminEmailAllowlist();
   if (!admins.size) return res.status(503).send('Admin access is not configured.');
@@ -997,16 +1003,17 @@ app.post('/api/logout', requireAuth, async (req, res) => {
 });
 
 app.get('/auth/google', authRateLimit, async (req, res) => {
+  const returnTo = req.query.returnTo === '/admin' ? '/admin' : '/waitlist';
   if (!googleClient) {
     return res.status(503).send('Google sign-in is not configured on this server.');
   }
   if (req.query.legalVersion !== legalVersion) {
-    return res.redirect('/signup.html?oauthError=legal');
+    return res.redirect(getSignupRedirect('legal', returnTo));
   }
   const allowedInterests = new Set(['sender', 'receiver', 'rider', 'all']);
   const interest = typeof req.query.interest === 'string' ? req.query.interest : '';
   if (!allowedInterests.has(interest)) {
-    return res.redirect('/signup.html?oauthError=interest');
+    return res.redirect(getSignupRedirect('interest', returnTo));
   }
 
   const rawReferralCode = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
@@ -1025,7 +1032,7 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
   const marketingOptIn = req.query.marketingOptIn === '1';
   await db.run('DELETE FROM oauth_states WHERE expires_at <= ?', [now]);
   const state = crypto.randomBytes(32).toString('base64url');
-  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
     hash(state),
     referrer ? referrer.referral_code : null,
     now + 10 * 60,
@@ -1033,6 +1040,7 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
     legalVersion,
     marketingOptIn,
     interest,
+    returnTo,
   ]);
   const authorizationUrl = googleClient.generateAuthUrl({
     access_type: 'online',
@@ -1050,19 +1058,19 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
 
   const stateHash = hash(req.query.state);
   const now = Math.floor(Date.now() / 1000);
-  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest FROM oauth_states WHERE state_hash = ?', [stateHash]);
+  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version, marketing_email_opt_in, interest, return_to FROM oauth_states WHERE state_hash = ?', [stateHash]);
   await db.run('DELETE FROM oauth_states WHERE state_hash = ?', [stateHash]);
   if (!stateRow || stateRow.expires_at <= now) {
     return res.redirect('/signup.html?oauthError=failed');
   }
   if (!stateRow.legal_accepted_at || stateRow.legal_version !== legalVersion) {
-    return res.redirect('/signup.html?oauthError=legal');
+    return res.redirect(getSignupRedirect('legal', stateRow.return_to));
   }
   if (req.query.error) {
-    return res.redirect('/signup.html?oauthError=cancelled');
+    return res.redirect(getSignupRedirect('cancelled', stateRow.return_to));
   }
   if (typeof req.query.code !== 'string') {
-    return res.redirect('/signup.html?oauthError=failed');
+    return res.redirect(getSignupRedirect('failed', stateRow.return_to));
   }
 
   try {
@@ -1146,10 +1154,10 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
     }
     const sessionToken = await createSession(user.id);
     setSessionCookie(res, sessionToken);
-    res.redirect('/waitlist');
+    res.redirect(stateRow.return_to === '/admin' ? '/admin' : '/waitlist');
   } catch (error) {
     console.error('Google sign-in failed:', error.name || 'Error');
-    res.redirect('/signup.html?oauthError=failed');
+    res.redirect(getSignupRedirect('failed', stateRow.return_to));
   }
 });
 

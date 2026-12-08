@@ -121,6 +121,9 @@ class AppDatabase {
       if (!oauthStateColumns.some((column) => column.name === 'interest')) {
         this.sqlite.exec("ALTER TABLE oauth_states ADD COLUMN interest TEXT NOT NULL DEFAULT 'unspecified'");
       }
+      if (!oauthStateColumns.some((column) => column.name === 'return_to')) {
+        this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN return_to TEXT');
+      }
     }
 
     this.sqlite.exec(`

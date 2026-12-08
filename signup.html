@@ -115,7 +115,7 @@
         </p>
 
         <form id="loginForm" class="hidden max-w-[460px] mx-auto mt-6 p-6 bg-white/95 rounded-2xl border border-zinc-200 shadow-lg text-left">
-          <h2 class="text-xl font-bold text-center mb-5">Welcome back</h2>
+          <h2 id="loginHeading" class="text-xl font-bold text-center mb-5">Welcome back</h2>
           <label for="loginEmail" class="block text-sm font-semibold mb-1">Email address</label>
           <input id="loginEmail" type="email" autocomplete="email" required class="w-full rounded-lg border border-zinc-300 px-3 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-brand-yellow" />
           <label for="loginPassword" class="block text-sm font-semibold mt-4 mb-1">Password</label>
@@ -144,7 +144,16 @@
     const marketingConsent = document.getElementById('marketingConsent');
     const interest = document.getElementById('interest');
     const googleSignup = document.getElementById('googleSignup');
-    const oauthError = new URLSearchParams(window.location.search).get('oauthError');
+    const queryParams = new URLSearchParams(window.location.search);
+    const returnTo = queryParams.get('returnTo') === '/admin' ? '/admin' : '/waitlist';
+    const adminSignIn = returnTo === '/admin';
+    const oauthError = queryParams.get('oauthError');
+
+    if (adminSignIn) {
+      loginForm.classList.remove('hidden');
+      document.getElementById('loginHeading').textContent = 'Admin sign-in';
+      authMessage.textContent = 'Sign in with an authorized admin account to open the dashboard.';
+    }
 
     if (oauthError === 'cancelled') {
       authMessage.textContent = 'Google sign-in was cancelled.';
@@ -257,6 +266,7 @@
         const authUrl = new URL('/auth/google', window.location.origin);
         authUrl.searchParams.set('legalVersion', config.legalVersion);
         authUrl.searchParams.set('interest', interest.value);
+        if (adminSignIn) authUrl.searchParams.set('returnTo', '/admin');
         if (marketingConsent.checked) authUrl.searchParams.set('marketingOptIn', '1');
         const referralCode = new URLSearchParams(window.location.search).get('ref');
         if (referralCode) authUrl.searchParams.set('ref', referralCode);
@@ -302,7 +312,7 @@
           const result = await response.json().catch(() => ({}));
           throw new Error(result.error || 'Sign-in is unavailable. Please try again later.');
         }
-        window.location.assign('/waitlist');
+        window.location.assign(returnTo);
       } catch (error) {
         message.textContent = error.message || 'Sign-in is unavailable. Please try again later.';
       }

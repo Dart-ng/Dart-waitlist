@@ -52,6 +52,7 @@ test('SQLite fallback initializes the existing schema and assigns the next queue
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'legal_version'));
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'marketing_email_opt_in'));
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'interest'));
+  assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'return_to'));
   assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'subject'));
   assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'campaign_name'));
   assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'button_text'));
