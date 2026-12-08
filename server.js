@@ -9,6 +9,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
+const legalVersion = '2026-12-08';
 const isVercel = process.env.VERCEL === '1';
 const isVercelPreview = isVercel && process.env.VERCEL_ENV === 'preview';
 const isProduction = process.env.NODE_ENV === 'production' && !isVercelPreview;
@@ -347,6 +348,10 @@ app.get('/index.html', (req, res) => res.sendFile(path.join(__dirname, 'index.ht
 app.get('/signup.html', (req, res) => res.sendFile(path.join(__dirname, 'signup.html')));
 app.get('/about.html', (req, res) => res.sendFile(path.join(__dirname, 'about.html')));
 app.get('/logistics.html', (req, res) => res.sendFile(path.join(__dirname, 'logistics.html')));
+app.get('/terms', (req, res) => res.sendFile(path.join(__dirname, 'terms.html')));
+app.get('/terms.html', (req, res) => res.sendFile(path.join(__dirname, 'terms.html')));
+app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'privacy.html')));
+app.get('/privacy.html', (req, res) => res.sendFile(path.join(__dirname, 'privacy.html')));
 function sendWaitlistPage(req, res) {
   res.set('Cache-Control', 'private, no-store');
   res.sendFile(path.join(__dirname, 'waitlist.html'));
@@ -359,7 +364,7 @@ app.get('/healthz', async (req, res) => {
 });
 
 app.get('/api/config', (req, res) => {
-  res.json({ googleEnabled });
+  res.json({ googleEnabled, legalVersion });
 });
 
 app.get('/api/stats', async (req, res) => {
@@ -449,6 +454,9 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
   if (!googleClient) {
     return res.status(503).send('Google sign-in is not configured on this server.');
   }
+  if (req.query.legalVersion !== legalVersion) {
+    return res.redirect('/signup.html?oauthError=legal');
+  }
 
   const rawReferralCode = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
   if (rawReferralCode.length > 64) {
@@ -462,12 +470,15 @@ app.get('/auth/google', authRateLimit, async (req, res) => {
   }
 
   const now = Math.floor(Date.now() / 1000);
+  const legalAcceptedAt = new Date(now * 1000).toISOString();
   await db.run('DELETE FROM oauth_states WHERE expires_at <= ?', [now]);
   const state = crypto.randomBytes(32).toString('base64url');
-  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at) VALUES (?, ?, ?)', [
+  await db.run('INSERT INTO oauth_states (state_hash, referral_code, expires_at, legal_accepted_at, legal_version) VALUES (?, ?, ?, ?, ?)', [
     hash(state),
     referrer ? referrer.referral_code : null,
     now + 10 * 60,
+    legalAcceptedAt,
+    legalVersion,
   ]);
   const authorizationUrl = googleClient.generateAuthUrl({
     access_type: 'online',
@@ -485,10 +496,13 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
 
   const stateHash = hash(req.query.state);
   const now = Math.floor(Date.now() / 1000);
-  const stateRow = await db.get('SELECT referral_code, expires_at FROM oauth_states WHERE state_hash = ?', [stateHash]);
+  const stateRow = await db.get('SELECT referral_code, expires_at, legal_accepted_at, legal_version FROM oauth_states WHERE state_hash = ?', [stateHash]);
   await db.run('DELETE FROM oauth_states WHERE state_hash = ?', [stateHash]);
   if (!stateRow || stateRow.expires_at <= now) {
     return res.redirect('/signup.html?oauthError=failed');
+  }
+  if (!stateRow.legal_accepted_at || stateRow.legal_version !== legalVersion) {
+    return res.redirect('/signup.html?oauthError=legal');
   }
   if (req.query.error) {
     return res.redirect('/signup.html?oauthError=cancelled');
@@ -521,6 +535,11 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
       pictureUrl: getGooglePictureUrl(profile.picture),
       referralCode: stateRow.referral_code,
     });
+    await db.run('UPDATE users SET legal_accepted_at = ?, legal_version = ? WHERE id = ?', [
+      stateRow.legal_accepted_at,
+      stateRow.legal_version,
+      user.id,
+    ]);
     const sessionToken = await createSession(user.id);
     setSessionCookie(res, sessionToken);
     res.redirect('/waitlist');

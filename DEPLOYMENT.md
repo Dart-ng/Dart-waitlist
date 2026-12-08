@@ -6,6 +6,8 @@ The app can use SQLite for local development and PostgreSQL when `DATABASE_URL` 
 
 Vercel runs the Express app as a Function. The `vercel-build` script copies the public site pages and assets into `public/`; it intentionally excludes `waitlist.html`, which stays behind the authenticated Express route. Vercel does not serve the app's `express.static()` middleware.
 
+The public `terms.html` and `privacy.html` pages contain the supplied DART policies. Google sign-in requires the user to accept the current legal version; the acceptance timestamp and version are saved with the account.
+
 1. Import the project from GitHub in Vercel, or deploy the project folder with the Vercel CLI. Keep `server.js`, `vercel.json`, and `package-lock.json` at the project root.
 2. Add PostgreSQL through a Vercel Marketplace integration such as Neon, or use Supabase. Vercel Postgres is no longer offered as a first-party database. For Supabase on Vercel, use the shared **Transaction pooler** URI copied from **Connect**; the app enforces SSL and limits its PostgreSQL pool to one connection per Vercel instance.
 3. If you have local SQLite registrations to preserve, put the provider's external `DATABASE_URL` in the ignored local `.env` and run `npm run migrate:postgres -- --confirm`. The migration requires an empty database and leaves SQLite untouched. Skip it if there is no data to retain.

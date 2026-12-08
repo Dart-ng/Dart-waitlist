@@ -79,8 +79,15 @@
         </div>
         <p id="communityStatus" class="sr-only" role="status" aria-live="polite"></p>
 
+        <div class="max-w-[575px] mx-auto mt-7 text-left">
+          <label for="legalConsent" class="flex items-start gap-3 text-sm leading-relaxed text-zinc-800 cursor-pointer">
+            <input id="legalConsent" type="checkbox" class="mt-1 h-4 w-4 flex-shrink-0 accent-amber-500" />
+            <span>I agree to the <a href="terms.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Terms and Conditions</a> and acknowledge the <a href="privacy.html" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Privacy Policy</a>.</span>
+          </label>
+        </div>
+
         <div class="mt-8 flex justify-center">
-          <button id="googleSignup" type="button" class="w-full max-w-[575px] min-h-[52px] inline-flex items-center justify-center gap-3 bg-brand-yellow text-zinc-950 font-bold text-[16px] sm:text-[18px] px-6 py-4 rounded-xl hover:brightness-105 active:scale-[.99] transition-all">
+          <button id="googleSignup" type="button" disabled aria-disabled="true" class="w-full max-w-[575px] min-h-[52px] inline-flex items-center justify-center gap-3 bg-brand-yellow text-zinc-950 font-bold text-[16px] sm:text-[18px] px-6 py-4 rounded-xl hover:brightness-105 active:scale-[.99] transition-all disabled:cursor-not-allowed disabled:opacity-50">
             <img src="assets/Google__G__Logo%20(1)%201.svg" alt="" aria-hidden="true" class="w-8 h-8 object-contain" />
             Continue with Google
           </button>
@@ -106,18 +113,28 @@
     </section>
   </main>
 
+  <footer class="py-6 text-center text-sm text-zinc-600">
+    <a href="terms.html" class="underline underline-offset-2">Terms and Conditions</a>
+    <span class="mx-2" aria-hidden="true">·</span>
+    <a href="privacy.html" class="underline underline-offset-2">Privacy Policy</a>
+  </footer>
+
   <script src="assets/site-animations.js"></script>
   <script>
     const memberCount = document.getElementById('memberCount');
     const communityAvatars = document.getElementById('communityAvatars');
     const authMessage = document.getElementById('authMessage');
     const loginForm = document.getElementById('loginForm');
+    const legalConsent = document.getElementById('legalConsent');
+    const googleSignup = document.getElementById('googleSignup');
     const oauthError = new URLSearchParams(window.location.search).get('oauthError');
 
     if (oauthError === 'cancelled') {
       authMessage.textContent = 'Google sign-in was cancelled.';
     } else if (oauthError === 'failed') {
       authMessage.textContent = 'Google sign-in could not be completed. Please try again.';
+    } else if (oauthError === 'legal') {
+      authMessage.textContent = 'Please agree to the Terms and Conditions and acknowledge the Privacy Policy to continue.';
     }
 
     let lastMemberCount = null;
@@ -204,12 +221,17 @@
 
     async function startGoogleAuth() {
       authMessage.textContent = '';
+      if (!legalConsent.checked) {
+        authMessage.textContent = 'Please agree to the Terms and Conditions and acknowledge the Privacy Policy to continue.';
+        return;
+      }
       try {
         const response = await fetch('/api/config');
         if (!response.ok) throw new Error('Google sign-in is unavailable right now.');
         const config = await response.json();
         if (!config.googleEnabled) throw new Error('Google sign-in has not been configured yet.');
         const authUrl = new URL('/auth/google', window.location.origin);
+        authUrl.searchParams.set('legalVersion', config.legalVersion);
         const referralCode = new URLSearchParams(window.location.search).get('ref');
         if (referralCode) authUrl.searchParams.set('ref', referralCode);
         window.location.assign(authUrl);
@@ -218,7 +240,12 @@
       }
     }
 
-    document.getElementById('googleSignup').addEventListener('click', startGoogleAuth);
+    legalConsent.addEventListener('change', () => {
+      googleSignup.disabled = !legalConsent.checked;
+      googleSignup.setAttribute('aria-disabled', String(googleSignup.disabled));
+      authMessage.textContent = '';
+    });
+    googleSignup.addEventListener('click', startGoogleAuth);
     document.getElementById('showLogin').addEventListener('click', () => {
       loginForm.classList.remove('hidden');
       document.getElementById('loginEmail').focus();

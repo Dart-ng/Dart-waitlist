@@ -33,11 +33,16 @@ test('SQLite fallback initializes the existing schema and assigns the next queue
   const database = new AppDatabase({ databasePath: ':memory:' });
   t.after(() => database.close());
   database.sqlite.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, queue_number INTEGER, google_sub TEXT, google_picture_url TEXT)');
+  database.sqlite.exec('CREATE TABLE oauth_states (state_hash TEXT PRIMARY KEY, referral_code TEXT, expires_at INTEGER)');
 
   await database.initialize();
   await database.run('INSERT INTO users (id, queue_number) VALUES (?, ?)', [1, 1]);
 
   assert.equal(await database.nextQueueNumber(), 2);
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'legal_accepted_at'));
+  assert.ok(database.sqlite.pragma('table_info(users)').some((column) => column.name === 'legal_version'));
+  assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'legal_accepted_at'));
+  assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'legal_version'));
 });
 
 test('PostgreSQL queue allocation takes a transaction lock before reading the maximum', async (t) => {

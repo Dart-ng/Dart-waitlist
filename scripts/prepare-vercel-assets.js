@@ -18,7 +18,7 @@ function copyDirectory(source, destination) {
 
 function prepareVercelAssets(outputDirectory = path.join(projectRoot, 'public')) {
   fs.mkdirSync(outputDirectory, { recursive: true });
-  for (const page of ['index.html', 'signup.html', 'about.html', 'logistics.html']) {
+  for (const page of ['index.html', 'signup.html', 'about.html', 'logistics.html', 'terms.html', 'privacy.html']) {
     fs.copyFileSync(path.join(projectRoot, page), path.join(outputDirectory, page));
   }
   copyDirectory(path.join(projectRoot, 'assets'), path.join(outputDirectory, 'assets'));

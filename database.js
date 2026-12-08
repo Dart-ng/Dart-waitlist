@@ -77,7 +77,23 @@ class AppDatabase {
     if (!userColumns.some((column) => column.name === 'google_picture_url')) {
       this.sqlite.exec('ALTER TABLE users ADD COLUMN google_picture_url TEXT');
     }
+    if (!userColumns.some((column) => column.name === 'legal_accepted_at')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN legal_accepted_at TEXT');
+    }
+    if (!userColumns.some((column) => column.name === 'legal_version')) {
+      this.sqlite.exec('ALTER TABLE users ADD COLUMN legal_version TEXT');
+    }
     this.sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL');
+
+    const oauthStateColumns = this.sqlite.pragma('table_info(oauth_states)');
+    if (oauthStateColumns.length) {
+      if (!oauthStateColumns.some((column) => column.name === 'legal_accepted_at')) {
+        this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN legal_accepted_at TEXT');
+      }
+      if (!oauthStateColumns.some((column) => column.name === 'legal_version')) {
+        this.sqlite.exec('ALTER TABLE oauth_states ADD COLUMN legal_version TEXT');
+      }
+    }
   }
 
   async get(sql, parameters = [], client = null) {

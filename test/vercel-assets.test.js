@@ -11,9 +11,13 @@ test('Vercel asset build copies public pages and assets without exposing the wai
 
   prepareVercelAssets(outputDirectory);
 
-  for (const page of ['index.html', 'signup.html', 'about.html', 'logistics.html']) {
+  for (const page of ['index.html', 'signup.html', 'about.html', 'logistics.html', 'terms.html', 'privacy.html']) {
     assert.equal(fs.existsSync(path.join(outputDirectory, page)), true);
   }
+  assert.match(fs.readFileSync(path.join(outputDirectory, 'terms.html'), 'utf8'), /8 December 2026/);
+  assert.match(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /getdartng@gmail\.com/);
+  assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'terms.html'), 'utf8'), /\[INSERT/);
+  assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /\[INSERT/);
   assert.equal(fs.existsSync(path.join(outputDirectory, 'waitlist.html')), false);
   assert.equal(
     fs.existsSync(path.join(outputDirectory, 'assets', 'Google__G__Logo (1) 1.svg')),
