@@ -5,7 +5,8 @@ const rateLimit = require('express-rate-limit').rateLimit;
 const helmet = require('helmet');
 const { AppDatabase } = require('./database');
 const { hashPassword, verifyPassword } = require('./passwords');
-const { createEmailContent, sendResendEmail } = require('./email-service');
+const { createCustomEmailContent, createEmailContent, sendResendEmail } = require('./email-service');
+const { normalizeEmailTemplate, personalizeEmailTemplate } = require('./email-templates');
 const { OAuth2Client } = require('google-auth-library');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -87,7 +88,7 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com'],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-      imgSrc: ["'self'", 'data:', 'https://googleusercontent.com', 'https://*.googleusercontent.com'],
+      imgSrc: ["'self'", 'data:', 'https://googleusercontent.com', 'https://*.googleusercontent.com', 'https://dart.ng'],
       connectSrc: ["'self'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
@@ -97,7 +98,7 @@ app.use(helmet({
     },
   },
 }));
-app.use(express.json({ limit: '16kb' }));
+app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 app.use(async (req, res, next) => {
   try {
@@ -107,7 +108,10 @@ app.use(async (req, res, next) => {
     next(error);
   }
 });
-app.use('/assets', express.static(path.join(__dirname, 'assets'), {
+app.use('/assets', (req, res, next) => {
+  if (req.path === '/logo.svg') res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+}, express.static(path.join(__dirname, 'assets'), {
   dotfiles: 'deny',
   fallthrough: false,
   index: false,
@@ -163,11 +167,15 @@ async function sendTrackedEmail({ user, emailType, eventKey, subject, content, m
   if (!claimed) return { sent: false, alreadyProcessed: true };
 
   try {
-    const formatted = createEmailContent({
-      ...content,
-      name: user.name,
-      unsubscribeUrl: marketing ? getUnsubscribeUrl(user) : undefined,
-    });
+    const unsubscribeUrl = marketing ? getUnsubscribeUrl(user) : undefined;
+    const formatted = content.htmlBody
+      ? createCustomEmailContent({ ...content, unsubscribeUrl })
+      : createEmailContent({
+        ...content,
+        name: user.name,
+        brandLogoUrl: new URL('/assets/logo.svg', appBaseUrl).toString(),
+        unsubscribeUrl,
+      });
     const providerId = await sendResendEmail({
       to: user.email,
       subject,
@@ -716,6 +724,61 @@ app.get('/api/admin/export.csv', requireAdmin, async (req, res) => {
   }).send(csv);
 });
 
+app.get('/api/admin/email-templates', requireAdmin, async (req, res) => {
+  const templates = await db.all(`
+    SELECT id, name, subject, heading, message, html_body AS "htmlBody",
+      button_text AS "buttonText", button_url AS "buttonUrl",
+      footer, created_at AS "createdAt", updated_at AS "updatedAt"
+    FROM email_templates
+    ORDER BY updated_at DESC, id DESC
+  `);
+  res.set('Cache-Control', 'no-store').json({ templates: templates.map((template) => ({ ...template, id: Number(template.id) })) });
+});
+
+app.post('/api/admin/email-templates', requireAdmin, async (req, res) => {
+  let template;
+  try {
+    template = normalizeEmailTemplate(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  const now = new Date().toISOString();
+  const result = await db.get(`
+    INSERT INTO email_templates (name, subject, heading, message, html_body, button_text, button_url, footer, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    RETURNING id
+  `, [template.name, template.subject, template.heading, template.message, template.htmlBody, template.buttonText, template.buttonUrl, template.footer, now, now]);
+  res.status(201).json({ id: Number(result.id) });
+});
+
+app.put('/api/admin/email-templates/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid email template.' });
+  let template;
+  try {
+    template = normalizeEmailTemplate(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  const result = await db.run(`
+    UPDATE email_templates
+    SET name = ?, subject = ?, heading = ?, message = ?, html_body = ?, button_text = ?, button_url = ?, footer = ?, updated_at = ?
+    WHERE id = ?
+  `, [template.name, template.subject, template.heading, template.message, template.htmlBody, template.buttonText, template.buttonUrl, template.footer, new Date().toISOString(), id]);
+  const updated = db.isPostgres ? result.rowCount : result.changes;
+  if (!updated) return res.status(404).json({ error: 'Email template not found.' });
+  res.json({ id });
+});
+
+app.delete('/api/admin/email-templates/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid email template.' });
+  const result = await db.run('DELETE FROM email_templates WHERE id = ?', [id]);
+  const deleted = db.isPostgres ? result.rowCount : result.changes;
+  if (!deleted) return res.status(404).json({ error: 'Email template not found.' });
+  res.status(204).end();
+});
+
 app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
   const requestedIds = req.body && req.body.userIds;
   if (!Array.isArray(requestedIds) || requestedIds.length < 1 || requestedIds.length > 50
@@ -770,22 +833,29 @@ app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
 });
 
 app.post('/api/admin/announcements', requireAdmin, async (req, res) => {
-  const subject = typeof (req.body && req.body.subject) === 'string' ? req.body.subject.trim() : '';
-  const message = typeof (req.body && req.body.message) === 'string' ? req.body.message.trim() : '';
-  if (!subject || subject.length > 160 || /[\r\n]/.test(subject) || !message || message.length > 4000) {
-    return res.status(400).json({ error: 'Enter a subject (up to 160 characters) and message (up to 4,000 characters).' });
+  const templateId = Number(req.body && req.body.templateId);
+  const campaignName = typeof (req.body && req.body.name) === 'string' ? req.body.name.trim() : '';
+  if (!Number.isSafeInteger(templateId) || templateId < 1 || !campaignName || campaignName.length > 100) {
+    return res.status(400).json({ error: 'Choose a saved template and enter a campaign name (up to 100 characters).' });
   }
+  const template = await db.get(`
+    SELECT id, subject, heading, message, html_body AS "htmlBody", button_text AS "buttonText",
+      button_url AS "buttonUrl", footer
+    FROM email_templates WHERE id = ?
+  `, [templateId]);
+  if (!template) return res.status(404).json({ error: 'Email template not found.' });
   const announcement = await db.get(`
-    INSERT INTO announcements (subject, message, sent_count, created_at)
-    VALUES (?, ?, 0, ?)
+    INSERT INTO announcements (campaign_name, template_id, subject, heading, message, html_body, button_text, button_url, footer, sent_count, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
     RETURNING id
-  `, [subject, message, new Date().toISOString()]);
+  `, [campaignName, template.id, template.subject, template.heading, template.message, template.htmlBody, template.buttonText, template.buttonUrl, template.footer, new Date().toISOString()]);
   res.status(201).json({ id: Number(announcement.id) });
 });
 
 app.get('/api/admin/announcements', requireAdmin, async (req, res) => {
   const announcements = await db.all(`
-    SELECT a.id, a.subject, a.sent_count AS "sentCount", a.created_at AS "createdAt",
+    SELECT a.id, COALESCE(a.campaign_name, a.subject) AS name, a.subject,
+      a.sent_count AS "sentCount", a.created_at AS "createdAt",
       (SELECT COUNT(*) FROM users u
         WHERE u.marketing_email_opt_in = TRUE
           AND NOT EXISTS (
@@ -813,11 +883,15 @@ app.post('/api/admin/announcements/:id/send-next', requireAdmin, async (req, res
   if (!Number.isSafeInteger(announcementId) || announcementId < 1) {
     return res.status(400).json({ error: 'Invalid announcement.' });
   }
-  const announcement = await db.get('SELECT id, subject, message FROM announcements WHERE id = ?', [announcementId]);
+  const announcement = await db.get(`
+    SELECT id, subject, COALESCE(heading, subject) AS heading, message, html_body AS "htmlBody",
+      button_text AS "buttonText", button_url AS "buttonUrl", footer
+    FROM announcements WHERE id = ?
+  `, [announcementId]);
   if (!announcement) return res.status(404).json({ error: 'Announcement not found.' });
   const eventPrefix = `announcement:${announcementId}:user:`;
   const recipients = await db.all(`
-    SELECT u.id, u.name, u.email
+    SELECT u.id, u.name, u.email, u.queue_number AS "queueNumber", u.referral_code AS "referralCode"
     FROM users u
     WHERE u.marketing_email_opt_in = TRUE
       AND NOT EXISTS (
@@ -833,18 +907,14 @@ app.post('/api/admin/announcements/:id/send-next', requireAdmin, async (req, res
     const currentConsent = await db.get('SELECT marketing_email_opt_in FROM users WHERE id = ?', [recipient.id]);
     if (!currentConsent || !currentConsent.marketing_email_opt_in) continue;
     try {
+      const content = personalizeEmailTemplate(announcement, recipient);
       const result = await sendTrackedEmail({
         user: recipient,
         emailType: 'announcement',
         eventKey: `${eventPrefix}${recipient.id}`,
-        subject: announcement.subject,
+        subject: content.subject,
         marketing: true,
-        content: {
-          heading: announcement.subject,
-          paragraphs: [announcement.message],
-          buttonText: 'Visit DART.ng',
-          buttonUrl: appBaseUrl,
-        },
+        content,
       });
       if (result.sent) sent += 1;
     } catch (error) {

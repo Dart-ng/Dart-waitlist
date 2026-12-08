@@ -129,6 +129,13 @@ class AppDatabase {
         message TEXT NOT NULL,
         subject TEXT,
         sent_count INTEGER NOT NULL DEFAULT 0,
+        campaign_name TEXT,
+        heading TEXT,
+        button_text TEXT,
+        button_url TEXT,
+        footer TEXT,
+        html_body TEXT,
+        template_id INTEGER,
         created_at TEXT NOT NULL
       )
     `);
@@ -140,6 +147,38 @@ class AppDatabase {
       if (!announcementColumns.some((column) => column.name === 'sent_count')) {
         this.sqlite.exec('ALTER TABLE announcements ADD COLUMN sent_count INTEGER NOT NULL DEFAULT 0');
       }
+      for (const [name, definition] of [
+        ['campaign_name', 'TEXT'],
+        ['heading', 'TEXT'],
+        ['button_text', 'TEXT'],
+        ['button_url', 'TEXT'],
+        ['footer', 'TEXT'],
+        ['html_body', 'TEXT'],
+        ['template_id', 'INTEGER'],
+      ]) {
+        if (!announcementColumns.some((column) => column.name === name)) {
+          this.sqlite.exec(`ALTER TABLE announcements ADD COLUMN ${name} ${definition}`);
+        }
+      }
+    }
+    this.sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS email_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        heading TEXT NOT NULL,
+        message TEXT NOT NULL,
+        button_text TEXT,
+        button_url TEXT,
+        footer TEXT,
+        html_body TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    const emailTemplateColumns = this.sqlite.pragma('table_info(email_templates)');
+    if (!emailTemplateColumns.some((column) => column.name === 'html_body')) {
+      this.sqlite.exec('ALTER TABLE email_templates ADD COLUMN html_body TEXT');
     }
     this.sqlite.exec(`
       CREATE TABLE IF NOT EXISTS email_events (

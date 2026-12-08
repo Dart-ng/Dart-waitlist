@@ -34,6 +34,8 @@ test('SQLite fallback initializes the existing schema and assigns the next queue
   t.after(() => database.close());
   database.sqlite.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, queue_number INTEGER, google_sub TEXT, google_picture_url TEXT)');
   database.sqlite.exec('CREATE TABLE oauth_states (state_hash TEXT PRIMARY KEY, referral_code TEXT, expires_at INTEGER)');
+  database.sqlite.exec('CREATE TABLE announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, created_at TEXT NOT NULL)');
+  database.sqlite.exec('CREATE TABLE email_templates (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, subject TEXT NOT NULL, heading TEXT NOT NULL, message TEXT NOT NULL, button_text TEXT, button_url TEXT, footer TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
 
   await database.initialize();
   await database.run('INSERT INTO users (id, queue_number) VALUES (?, ?)', [1, 1]);
@@ -51,6 +53,11 @@ test('SQLite fallback initializes the existing schema and assigns the next queue
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'marketing_email_opt_in'));
   assert.ok(database.sqlite.pragma('table_info(oauth_states)').some((column) => column.name === 'interest'));
   assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'subject'));
+  assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'campaign_name'));
+  assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'button_text'));
+  assert.ok(database.sqlite.pragma('table_info(announcements)').some((column) => column.name === 'html_body'));
+  assert.ok(database.sqlite.pragma('table_info(email_templates)').some((column) => column.name === 'button_url'));
+  assert.ok(database.sqlite.pragma('table_info(email_templates)').some((column) => column.name === 'html_body'));
   assert.ok(database.sqlite.pragma('table_info(email_events)').some((column) => column.name === 'status'));
 });
 
