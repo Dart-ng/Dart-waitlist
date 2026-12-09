@@ -5,7 +5,7 @@ const rateLimit = require('express-rate-limit').rateLimit;
 const helmet = require('helmet');
 const { AppDatabase } = require('./database');
 const { hashPassword, verifyPassword } = require('./passwords');
-const { createCustomEmailContent, createEmailContent, sendResendEmail } = require('./email-service');
+const { createCustomEmailContent, createEmailContent, escapeHtml, sendResendEmail } = require('./email-service');
 const { normalizeEmailTemplate, personalizeEmailTemplate } = require('./email-templates');
 const { OAuth2Client } = require('google-auth-library');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -23,6 +23,196 @@ if (isProduction && !process.env.APP_BASE_URL) {
 }
 const appBaseUrl = (process.env.APP_BASE_URL || vercelBaseUrl || `http://localhost:${port}`).replace(/\/+$/, '');
 const callbackUrl = process.env.GOOGLE_CALLBACK_URL || `${appBaseUrl}/auth/google/callback`;
+
+const welcomeEmailHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+<head>
+  <meta content="width=device-width" name="viewport"/>
+  <meta content="text/html; charset=UTF-8" http-equiv="Content-Type"/>
+  <meta name="x-apple-disable-message-reformatting"/>
+  <meta content="IE=edge" http-equiv="X-UA-Compatible"/>
+  <meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection"/>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer-padding { padding: 12px 8px !important; }
+      .email-container { width: 100% !important; max-width: 100% !important; }
+      .content-padding { padding-left: 22px !important; padding-right: 22px !important; }
+      .intro-padding { padding-top: 28px !important; padding-bottom: 20px !important; }
+      .welcome-label { font-size: 11px !important; }
+      .main-heading { font-size: 26px !important; line-height: 1.25 !important; }
+      .body-text, .highlight-text { font-size: 15px !important; line-height: 1.75 !important; }
+      .highlight-heading { font-size: 21px !important; line-height: 1.35 !important; }
+      .highlight-label { font-size: 11px !important; }
+      .footer-padding { padding: 26px 18px !important; }
+      .footer-description { font-size: 12px !important; line-height: 1.7 !important; }
+      .social-links { font-size: 11px !important; line-height: 2.2 !important; }
+      .footer-details { font-size: 10px !important; line-height: 1.8 !important; }
+      .cta-link { font-size: 14px !important; padding: 14px 30px !important; }
+    }
+  </style>
+</head>
+<body dir="ltr" lang="en" style="background-color:#f5f5f5;margin:0;padding:0;width:100%">
+<table border="0" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color:#f5f5f5">
+  <tr>
+    <td class="outer-padding" align="center" style="padding:20px 12px;background-color:#f5f5f5">
+      <table class="email-container" align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="max-width:560px;width:100%;background-color:#ffffff;color:#171717">
+        <tr>
+          <td>
+            <img alt="DART logo featuring stylized white lettering and an open yellow box against a dark background with delivery-themed line art." src="https://resend-attachments.s3.amazonaws.com/6GEg3ThJtEVvE-JB_OJMHG/364f2452-598f-4d1e-a383-d38a2f9dbcbc" width="560" style="display:block;border:0;outline:none;text-decoration:none;width:100%;max-width:560px;height:auto;border-radius:12px 12px 0 0"/>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding intro-padding" style="padding:36px 30px 24px">
+            <p class="welcome-label" style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#777777">YOU&#x27;RE OFFICIALLY IN 🎉</p>
+            <h1 class="main-heading" style="margin:0 0 18px;font-size:30px;line-height:1.3;font-weight:500;letter-spacing:-0.8px;color:#171717">Welcome to DART!</h1>
+            <p class="body-text" style="margin:0 0 14px;font-size:16px;line-height:1.8;color:#666666">Hey {{firstName}},</p>
+            <p class="body-text" style="margin:0 0 14px;font-size:16px;line-height:1.8;color:#666666">We&#x27;re glad you&#x27;re here! Welcome to DART, your new companion for making sending and receiving packages easier.</p>
+            <p class="body-text" style="margin:0;font-size:16px;line-height:1.8;color:#666666">Whether you&#x27;re sending something across town or expecting a delivery, we&#x27;re here to make the journey simpler, smoother and more convenient.</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding" style="padding:8px 30px 28px">
+            <p class="highlight-label" style="margin:0 0 12px;padding:4px 4px 4px 8px;font-size:12px;line-height:1.5;width:80%;background-color:#FFD500;letter-spacing:1px;color:#171717;border-radius:4px">GOOD THINGS MOVE BETTER TOGETHER</p>
+            <h2 class="highlight-heading" style="margin:0 0 12px;font-size:24px;line-height:1.35;font-weight:500;letter-spacing:-0.5px;color:#171717">Your next delivery starts here.</h2>
+            <p class="highlight-text" style="margin:0;font-size:16px;line-height:1.8;color:#666666">Discover a simpler way to connect with delivery services and move your packages with ease.</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding closing-padding" style="padding:0 30px 30px">
+            <p class="body-text" style="margin:0 0 20px;font-size:16px;line-height:1.8;color:#666666">We&#x27;re excited to have you on board. Here&#x27;s to easier deliveries and better experiences!</p>
+            <p class="body-text" style="margin:0;font-size:16px;line-height:1.8;color:#666666">Cheers,<br/>The DART Team</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding" align="center" style="padding:0 30px 38px">
+            <a class="cta-link" href="https://dart.ng" rel="noopener noreferrer" style="display:inline-block;background:#FFD500;color:#171717;font-size:14px;line-height:1.2;padding:15px 32px;border-radius:50px;font-weight:500;text-decoration:none" target="_blank">Explore DART &nbsp; →</a>
+          </td>
+        </tr>
+        <tr>
+          <td class="footer-padding" style="padding:30px 24px;background:#171717">
+            <table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation">
+              <tr>
+                <td align="center">
+                  <img alt="DART" src="https://resend-attachments.s3.amazonaws.com/6GEg3ThJtEVvE-JB_OJMHG/d80a4afe-8096-4cb5-82b0-d7e96f1dc428" width="75" style="display:block;border:0;outline:none;text-decoration:none;height:auto;width:75px;margin:0 auto 14px"/>
+                </td>
+              </tr>
+            </table>
+            <p class="footer-description" style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#aaaaaa;text-align:center">Making sending and receiving packages simpler,<br/>one delivery at a time.</p>
+            <p class="social-links" style="margin:0 0 22px;font-size:12px;line-height:2.2;text-align:center">
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">LinkedIn</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Facebook</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">TikTok</a>
+            </p>
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation">
+              <tr>
+                <td style="border-top:1px solid #383838;padding-top:18px">
+                  <p class="footer-details" style="margin:0 0 10px;font-size:11px;line-height:1.8;color:#888888;text-align:center">© 2027 DART.ng. All rights reserved.<br/>Good things move better together.<br/>Wuse 2, FCT, Abuja, Nigeria</p>
+                  <p style="margin:0;font-size:11px;line-height:1.8;text-align:center"><a href="https://dart.ng" rel="noopener noreferrer" style="color:#FFD500;text-decoration:none" target="_blank">Visit DART</a>&nbsp; · &nbsp;<a href="mailto:support@dart.ng" rel="noopener noreferrer" style="color:#FFD500;text-decoration:none">Contact us</a></p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
+
+const passwordSecurityEmailHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en">
+<head>
+  <meta content="width=device-width" name="viewport"/>
+  <meta content="text/html; charset=UTF-8" http-equiv="Content-Type"/>
+  <meta name="x-apple-disable-message-reformatting"/>
+  <meta content="IE=edge" http-equiv="X-UA-Compatible"/>
+  <meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection"/>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer-padding { padding: 12px 8px !important; }
+      .email-container { width: 100% !important; max-width: 100% !important; }
+      .content-padding { padding-left: 22px !important; padding-right: 22px !important; }
+      .intro-padding { padding-top: 28px !important; padding-bottom: 20px !important; }
+      .main-heading { font-size: 26px !important; line-height: 1.25 !important; }
+      .body-text { font-size: 15px !important; line-height: 1.75 !important; }
+      .highlight-label { font-size: 11px !important; }
+      .highlight-heading { font-size: 21px !important; line-height: 1.35 !important; }
+      .highlight-text { font-size: 15px !important; line-height: 1.75 !important; }
+      .footer-padding { padding: 26px 18px !important; }
+      .footer-description { font-size: 12px !important; line-height: 1.7 !important; }
+      .social-links { font-size: 11px !important; line-height: 2.2 !important; }
+      .footer-details { font-size: 10px !important; line-height: 1.8 !important; }
+      .cta-link { font-size: 14px !important; padding: 14px 30px !important; }
+    }
+  </style>
+</head>
+<body dir="ltr" lang="en" style="background-color:#f5f5f5;margin:0;padding:0;width:100%">
+<table border="0" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background-color:#f5f5f5">
+  <tr>
+    <td class="outer-padding" align="center" style="padding:20px 12px;background-color:#f5f5f5">
+      <table class="email-container" align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="max-width:560px;width:100%;background-color:#ffffff;color:#171717">
+        <tr>
+          <td>
+            <img alt="DART logo featuring stylized white lettering and an open yellow box against a dark background with delivery-themed line art." src="https://resend-attachments.s3.amazonaws.com/6GEg3ThJtEVvE-JB_OJMHG/364f2452-598f-4d1e-a383-d38a2f9dbcbc" width="560" style="display:block;border:0;outline:none;text-decoration:none;width:100%;max-width:560px;height:auto;border-radius:12px 12px 0 0"/>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding intro-padding" style="padding:36px 30px 24px">
+            <p class="welcome-label" style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#777777">ACCOUNT SECURITY</p>
+            <h1 class="main-heading" style="margin:0 0 18px;font-size:30px;line-height:1.3;font-weight:500;letter-spacing:-0.8px;color:#171717">{{passwordHeading}}</h1>
+            <p class="body-text" style="margin:0 0 14px;font-size:16px;line-height:1.8;color:#666666">Hey {{firstName}},</p>
+            <p class="body-text" style="margin:0 0 14px;font-size:16px;line-height:1.8;color:#666666">{{passwordMessage}}</p>
+            <p class="body-text" style="margin:0;font-size:16px;line-height:1.8;color:#666666">If you did not make this change, secure your account immediately and contact our support team.</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding" style="padding:8px 30px 28px">
+            <p class="highlight-label" style="margin:0 0 12px;padding:4px 4px 4px 8px;font-size:12px;line-height:1.5;width:80%;background-color:#FFD500;letter-spacing:1px;color:#171717;border-radius:4px">GOOD THINGS MOVE BETTER TOGETHER</p>
+            <h2 class="highlight-heading" style="margin:0 0 12px;font-size:24px;line-height:1.35;font-weight:500;letter-spacing:-0.5px;color:#171717">Your account is ready when you are.</h2>
+            <p class="highlight-text" style="margin:0;font-size:16px;line-height:1.8;color:#666666">Open DART to continue setting up your account and stay up to date on easier deliveries.</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="content-padding" align="center" style="padding:0 30px 38px">
+            <a class="cta-link" href="https://dart.ng" rel="noopener noreferrer" style="display:inline-block;background:#FFD500;color:#171717;font-size:14px;line-height:1.2;padding:15px 32px;border-radius:50px;font-weight:500;text-decoration:none" target="_blank">Open DART &nbsp; →</a>
+          </td>
+        </tr>
+        <tr>
+          <td class="footer-padding" style="padding:30px 24px;background:#171717">
+            <table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation">
+              <tr>
+                <td align="center">
+                  <img alt="DART" src="https://resend-attachments.s3.amazonaws.com/6GEg3ThJtEVvE-JB_OJMHG/d80a4afe-8096-4cb5-82b0-d7e96f1dc428" width="75" style="display:block;border:0;outline:none;text-decoration:none;height:auto;width:75px;margin:0 auto 14px"/>
+                </td>
+              </tr>
+            </table>
+            <p class="footer-description" style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#aaaaaa;text-align:center">Making sending and receiving packages simpler,<br/>one delivery at a time.</p>
+            <p class="social-links" style="margin:0 0 22px;font-size:12px;line-height:2.2;text-align:center">
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">LinkedIn</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Facebook</a>&nbsp; · &nbsp;
+              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">TikTok</a>
+            </p>
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation">
+              <tr>
+                <td style="border-top:1px solid #383838;padding-top:18px">
+                  <p class="footer-details" style="margin:0 0 10px;font-size:11px;line-height:1.8;color:#888888;text-align:center">© 2027 DART.ng. All rights reserved.<br/>Good things move better together.<br/>Wuse 2, FCT, Abuja, Nigeria</p>
+                  <p style="margin:0;font-size:11px;line-height:1.8;text-align:center"><a href="https://dart.ng" rel="noopener noreferrer" style="color:#FFD500;text-decoration:none" target="_blank">Visit DART</a>&nbsp; · &nbsp;<a href="mailto:support@dart.ng" rel="noopener noreferrer" style="color:#FFD500;text-decoration:none">Contact us</a></p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
 const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
 const googleEnabled = Boolean(clientId && clientSecret && callbackUrl);
@@ -1024,6 +1214,12 @@ app.post('/api/password', authRateLimit, requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
   }
 
+  const passwordWasSet = Boolean(req.user.has_password);
+  const passwordHeading = passwordWasSet ? 'Your password was changed' : 'Your password was created';
+  const passwordMessage = passwordWasSet
+    ? 'A new password was set for your DART account.'
+    : 'Your DART account now has a password you can use to sign in.';
+  const firstName = String(req.user.name || '').trim().split(/\s+/)[0] || 'there';
   const passwordDetails = await hashPassword(password);
   await db.run(
     'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?',
@@ -1034,12 +1230,20 @@ app.post('/api/password', authRateLimit, requireAuth, async (req, res) => {
       user: req.user,
       emailType: 'password_security',
       eventKey: `password-security:${req.user.id}:${crypto.randomUUID()}`,
-      subject: 'Your DART password was updated',
+      subject: passwordWasSet ? 'Your DART password was changed' : 'Your DART password was created',
       content: {
-        heading: 'Your password was updated',
-        paragraphs: ['A password was created or changed for your DART account. If you did not make this change, sign in and update your account security.'],
+        heading: passwordHeading,
+        paragraphs: [
+          `Hey ${firstName},`,
+          passwordMessage,
+          'If you did not make this change, secure your account immediately and contact our support team.',
+        ],
         buttonText: 'Open DART',
         buttonUrl: appBaseUrl,
+        htmlBody: passwordSecurityEmailHtml
+          .replace('{{passwordHeading}}', escapeHtml(passwordHeading))
+          .replace('{{passwordMessage}}', escapeHtml(passwordMessage))
+          .replace('{{firstName}}', escapeHtml(firstName)),
       },
     });
   } catch (error) {
@@ -1181,16 +1385,21 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
     }
     if (registration.isNew) {
       try {
+        const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
         await sendTrackedEmail({
           user,
           emailType: 'welcome',
           eventKey: `welcome:${user.id}`,
-          subject: "You're officially part of the DART crew!",
+          subject: 'Welcome to DART!',
           content: {
-            heading: "You're officially part of the DART crew!",
-            paragraphs: [`Your waitlist number is #${user.queue_number}. We'll keep you posted as launch gets closer.`],
-            buttonText: 'View your waitlist',
-            buttonUrl: `${appBaseUrl}/waitlist`,
+            heading: 'Welcome to DART!',
+            paragraphs: [
+              `Hey ${firstName},`,
+              "We're glad you're here! Welcome to DART, your new companion for making sending and receiving packages easier.",
+              "Whether you're sending something across town or expecting a delivery, we're here to make the journey simpler, smoother and more convenient.",
+              `You're officially on the waitlist at #${user.queue_number}.`,
+            ],
+            htmlBody: welcomeEmailHtml.replace('{{firstName}}', escapeHtml(firstName)),
           },
         });
       } catch (error) {
