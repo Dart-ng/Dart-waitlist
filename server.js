@@ -403,6 +403,13 @@ async function sendTrackedEmail({ user, emailType, eventKey, subject, content, m
       SET status = 'failed', error_code = ?, updated_at = ?
       WHERE event_key = ?
     `, [typeof error.code === 'string' ? error.code.slice(0, 100) : 'EMAIL_SEND_FAILED', new Date().toISOString(), eventKey]);
+    console.error('Email delivery failed:', {
+      emailType,
+      eventKey,
+      code: error.code || 'EMAIL_SEND_FAILED',
+      status: error.status,
+      providerMessage: error.providerMessage || error.message,
+    });
     throw error;
   }
 }
@@ -943,6 +950,47 @@ app.get('/api/admin/export.csv', requireAdmin, async (req, res) => {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="dart-registrations.csv"',
   }).send(csv);
+});
+
+app.get('/api/admin/email-diagnostics', requireAdmin, async (req, res) => {
+  const apiKeyConfigured = Boolean((process.env.RESEND_EMAIL_API_KEY || '').trim());
+  const fromConfigured = Boolean((process.env.RESEND_FROM_EMAIL || '').trim());
+  const events = await db.all(`
+    SELECT event_key AS "eventKey", email_type AS "emailType", user_id AS "userId",
+      status, error_code AS "errorCode", provider_id AS "providerId",
+      created_at AS "createdAt", sent_at AS "sentAt", updated_at AS "updatedAt"
+    FROM email_events
+    ORDER BY updated_at DESC
+    LIMIT 100
+  `);
+  res.set('Cache-Control', 'private, no-store').json({
+    resendConfigured: apiKeyConfigured && fromConfigured,
+    apiKeyConfigured,
+    fromConfigured,
+    fromAddress: (process.env.RESEND_FROM_EMAIL || '').trim() || null,
+    replyToAddress: (process.env.RESEND_REPLY_TO_EMAIL || 'getdartng@gmail.com').trim(),
+    events,
+  });
+});
+
+app.post('/api/admin/email-test', requireAdmin, async (req, res) => {
+  try {
+    const providerId = await sendResendEmail({
+      to: req.user.email,
+      subject: 'DART email delivery test',
+      html: '<div style="font-family:Arial,sans-serif"><h1>DART email delivery test</h1><p>If you received this email, Resend is working.</p></div>',
+      text: 'DART email delivery test\n\nIf you received this email, Resend is working.',
+      eventKey: `email-test:${req.user.id}:${crypto.randomUUID()}`,
+    });
+    res.json({ sent: true, providerId });
+  } catch (error) {
+    res.status(502).json({
+      sent: false,
+      code: error.code || 'EMAIL_SEND_FAILED',
+      status: error.status || null,
+      message: error.providerMessage || error.message,
+    });
+  }
 });
 
 app.get('/api/admin/email-templates', requireAdmin, async (req, res) => {

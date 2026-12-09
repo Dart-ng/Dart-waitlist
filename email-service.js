@@ -88,6 +88,7 @@ async function sendResendEmail({ to, subject, html, text, eventKey }) {
     const error = new Error('Resend rejected the email request.');
     error.code = typeof result.name === 'string' ? result.name : 'RESEND_REQUEST_FAILED';
     error.status = response.status;
+    error.providerMessage = typeof result.message === 'string' ? result.message : '';
     throw error;
   }
   return result.id;
