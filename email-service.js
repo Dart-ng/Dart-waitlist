@@ -76,7 +76,7 @@ async function sendResendEmail({ to, subject, html, text, eventKey }) {
     body: JSON.stringify({
       from,
       to,
-      reply_to: (process.env.RESEND_REPLY_TO_EMAIL || 'getdartng@gmail.com').trim(),
+      reply_to: (process.env.RESEND_REPLY_TO_EMAIL || 'contact@hello.dart.ng').trim(),
       subject,
       html,
       text,

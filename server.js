@@ -968,7 +968,7 @@ app.get('/api/admin/email-diagnostics', requireAdmin, async (req, res) => {
     apiKeyConfigured,
     fromConfigured,
     fromAddress: (process.env.RESEND_FROM_EMAIL || '').trim() || null,
-    replyToAddress: (process.env.RESEND_REPLY_TO_EMAIL || 'getdartng@gmail.com').trim(),
+    replyToAddress: (process.env.RESEND_REPLY_TO_EMAIL || 'contact@hello.dart.ng').trim(),
     events,
   });
 });

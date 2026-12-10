@@ -15,7 +15,7 @@ test('Vercel asset build copies public pages without exposing protected pages', 
     assert.equal(fs.existsSync(path.join(outputDirectory, page)), true);
   }
   assert.match(fs.readFileSync(path.join(outputDirectory, 'terms.html'), 'utf8'), /8 December 2026/);
-  assert.match(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /getdartng@gmail\.com/);
+  assert.match(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /contact@hello\.dart\.ng/);
   assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'terms.html'), 'utf8'), /\[INSERT/);
   assert.doesNotMatch(fs.readFileSync(path.join(outputDirectory, 'privacy.html'), 'utf8'), /\[INSERT/);
   assert.equal(fs.existsSync(path.join(outputDirectory, 'waitlist.html')), false);
