@@ -467,7 +467,7 @@
                   </div>
 
                   <div class="template-options">
-                    <div class="personalization-box"><strong>Personalize your email</strong><span>Use <code>{{firstName}}</code>, <code>{{name}}</code>, <code>{{email}}</code>, <code>{{queueNumber}}</code>, <code>{{referralCode}}</code>, <code>{{referralUrl}}</code>, <code>{{referralPoints}}</code>, <code>{{referralValueNaira}}</code>, <code>{{pointsPerReferral}}</code>, <code>{{nairaPerPoint}}</code>, or <code>{{unsubscribeUrl}}</code>. Referral values update for each recipient; add ₦ before <code>{{referralValueNaira}}</code> to show the estimated naira value.</span></div>
+                    <div class="personalization-box"><strong>Personalize your email</strong><span>Use <code>{{firstName}}</code>, <code>{{name}}</code>, <code>{{email}}</code>, <code>{{queueNumber}}</code>, <code>{{referralCode}}</code>, <code>{{referralUrl}}</code>, <code>{{referralPoints}}</code>, <code>{{referralValueNaira}}</code>, <code>{{pointsPerReferral}}</code>, <code>{{refereeBonusPoints}}</code>, <code>{{joinedThroughReferral}}</code>, <code>{{nairaPerPoint}}</code>, or <code>{{unsubscribeUrl}}</code>. Referral values update for each recipient; add ₦ before <code>{{referralValueNaira}}</code> to show the estimated naira value. Members who joined using a referral link get a one-time 3-point bonus.</span></div>
                     <details class="plain-text-details">
                       <summary>Plain-text version <span class="subtle">Optional · generated automatically when left blank</span></summary>
                       <label class="field">Text-only email<textarea id="templateMessage" maxlength="12000" placeholder="Add a text-only version for inboxes that cannot display HTML."></textarea></label>
@@ -794,7 +794,7 @@
         <tr><td style="padding:12px 32px 32px;font-size:16px;line-height:1.65">
           <p>Hi {{firstName}},</p>
           <h1 style="font-size:28px;line-height:1.2">Share DART. Earn points. Move up the queue.</h1>
-          <p>Your referral balance is <strong>{{referralPoints}} pts</strong>, currently valued at an estimated <strong>₦{{referralValueNaira}}</strong>.</p>
+          <p>Your referral balance is <strong>{{referralPoints}} pts</strong>, currently valued at an estimated <strong>₦{{referralValueNaira}}</strong>. Your balance includes {{refereeBonusPoints}} welcome points for joining through a referral link.</p>
           <p>Earn {{pointsPerReferral}} points for each successful new referral. Each point is valued at ₦{{nairaPerPoint}}. Share your personal link: <a href="{{referralUrl}}">{{referralUrl}}</a></p>
           <p>Points are not cash or withdrawable before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile. Eligible points can also be used toward an order.</p>
           <p><a href="{{referralUrl}}" style="display:inline-block;padding:13px 20px;border-radius:6px;background:#f6c91b;color:#20201d;text-decoration:none;font-weight:bold">Share your referral link</a></p>
@@ -816,13 +816,15 @@
         queueNumber: '1284',
         referralCode: 'ADA-DART',
         referralUrl: 'https://dart.ng/signup.html?ref=ADA-DART',
-        referralPoints: '6',
-        referralValueNaira: '300',
+        referralPoints: '9',
+        referralValueNaira: '450',
         pointsPerReferral: '2',
+        refereeBonusPoints: '3',
+        joinedThroughReferral: 'yes',
         nairaPerPoint: '50',
         unsubscribeUrl: '#unsubscribe',
       };
-      let html = String(source).replace(/\{\{\s*(name|firstName|email|queueNumber|referralCode|referralUrl|referralPoints|referralValueNaira|pointsPerReferral|nairaPerPoint|unsubscribeUrl)\s*\}\}/g, (_match, key) => escapeTemplateHtml(variableValues[key]));
+      let html = String(source).replace(/\{\{\s*(name|firstName|email|queueNumber|referralCode|referralUrl|referralPoints|referralValueNaira|pointsPerReferral|refereeBonusPoints|joinedThroughReferral|nairaPerPoint|unsubscribeUrl)\s*\}\}/g, (_match, key) => escapeTemplateHtml(variableValues[key]));
       if (!/\{\{\s*unsubscribeUrl\s*\}\}/.test(String(source))) {
         const footer = '<p style="margin:28px 0 0;padding-top:16px;border-top:1px solid #e8e8e2;color:#71717a;font:12px/1.5 Arial,sans-serif">You received this because you opted in to DART updates. <a href="#unsubscribe" style="color:#565750">Unsubscribe</a></p>';
         if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, `${footer}</body>`);
@@ -867,9 +869,11 @@
         .replace(/\{\{\s*email\s*\}\}/g, 'ada@example.com')
         .replace(/\{\{\s*queueNumber\s*\}\}/g, '1284')
         .replace(/\{\{\s*referralCode\s*\}\}/g, 'ADA-DART')
-        .replace(/\{\{\s*referralPoints\s*\}\}/g, '6')
-        .replace(/\{\{\s*referralValueNaira\s*\}\}/g, '300')
+        .replace(/\{\{\s*referralPoints\s*\}\}/g, '9')
+        .replace(/\{\{\s*referralValueNaira\s*\}\}/g, '450')
         .replace(/\{\{\s*pointsPerReferral\s*\}\}/g, '2')
+        .replace(/\{\{\s*refereeBonusPoints\s*\}\}/g, '3')
+        .replace(/\{\{\s*joinedThroughReferral\s*\}\}/g, 'yes')
         .replace(/\{\{\s*nairaPerPoint\s*\}\}/g, '50')}`;
       document.getElementById('htmlCharacterCount').textContent = `${source.length.toLocaleString()} / 100,000`;
       document.getElementById('previewFrame').srcdoc = previewHtmlDocument(source || '<p style="padding:24px;font-family:Arial,sans-serif;color:#777872">Paste HTML or insert the DART starter to preview your email.</p>');
@@ -1126,7 +1130,7 @@
         document.getElementById('templateSubject').value = 'Your DART referral update, {{firstName}}';
       }
       if (!document.getElementById('templateMessage').value) {
-        document.getElementById('templateMessage').value = 'Hi {{firstName}},\n\nYour referral balance is {{referralPoints}} points, currently valued at an estimated ₦{{referralValueNaira}}. Earn {{pointsPerReferral}} points for each successful new referral; each point is valued at ₦{{nairaPerPoint}}.\n\nShare your personal referral link: {{referralUrl}}\n\nPoints are not cash or withdrawable before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile. Eligible points can also be used toward an order.';
+        document.getElementById('templateMessage').value = 'Hi {{firstName}},\n\nYour referral balance is {{referralPoints}} points, currently valued at an estimated ₦{{referralValueNaira}}. If you joined through a referral link, this includes your one-time {{refereeBonusPoints}}-point signup bonus. Earn {{pointsPerReferral}} points for each successful new referral; each point is valued at ₦{{nairaPerPoint}}.\n\nShare your personal referral link: {{referralUrl}}\n\nPoints are not cash or withdrawable before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile. Eligible points can also be used toward an order.';
       }
       updateCodeEditor();
       updatePreview();

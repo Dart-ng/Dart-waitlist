@@ -8,11 +8,18 @@ const TEMPLATE_VARIABLES = new Set([
   'referralPoints',
   'referralValueNaira',
   'pointsPerReferral',
+  'refereeBonusPoints',
+  'joinedThroughReferral',
   'nairaPerPoint',
   'unsubscribeUrl',
 ]);
 const { escapeHtml } = require('./email-service');
-const { getReferralRewards, NAIRA_PER_POINT, REFERRAL_POINTS_PER_SIGNUP } = require('./referral-rewards');
+const {
+  getReferralRewards,
+  NAIRA_PER_POINT,
+  REFEREE_SIGNUP_BONUS_POINTS,
+  REFERRAL_POINTS_PER_SIGNUP,
+} = require('./referral-rewards');
 
 function htmlToPlainText(html) {
   return String(html)
@@ -104,7 +111,8 @@ function normalizeEmailTemplate(input) {
 
 function personalizeEmailTemplate(template, user) {
   const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
-  const referralRewards = getReferralRewards(user.referralCount ?? 0);
+  const usedReferralLink = Boolean(user.usedReferralLink);
+  const referralRewards = getReferralRewards(user.referralCount ?? 0, usedReferralLink);
   const values = {
     name: String(user.name || 'there'),
     firstName,
@@ -115,11 +123,13 @@ function personalizeEmailTemplate(template, user) {
     referralPoints: referralRewards.points.toLocaleString('en-NG'),
     referralValueNaira: referralRewards.rewardValueNaira.toLocaleString('en-NG'),
     pointsPerReferral: String(REFERRAL_POINTS_PER_SIGNUP),
+    refereeBonusPoints: String(usedReferralLink ? REFEREE_SIGNUP_BONUS_POINTS : 0),
+    joinedThroughReferral: usedReferralLink ? 'yes' : 'no',
     nairaPerPoint: String(NAIRA_PER_POINT),
     unsubscribeUrl: '{{unsubscribeUrl}}',
   };
   const interpolate = (value, encode = (text) => text) => String(value || '')
-    .replace(/\{\{\s*(name|firstName|email|queueNumber|referralCode|referralUrl|referralPoints|referralValueNaira|pointsPerReferral|nairaPerPoint|unsubscribeUrl)\s*\}\}/g, (_match, key) => (
+    .replace(/\{\{\s*(name|firstName|email|queueNumber|referralCode|referralUrl|referralPoints|referralValueNaira|pointsPerReferral|refereeBonusPoints|joinedThroughReferral|nairaPerPoint|unsubscribeUrl)\s*\}\}/g, (_match, key) => (
       key === 'unsubscribeUrl' ? values[key] : encode(values[key])
     ));
   const htmlBody = interpolate(template.htmlBody, escapeHtml);
