@@ -166,14 +166,23 @@
         </h1>
         <p class="mt-4 text-sm text-zinc-700 sm:text-base">Your journey with DART is getting closer. We've saved your spot.</p>
 
-        <div class="mt-10 grid gap-4 text-center sm:mt-16 md:grid-cols-3 md:gap-5">
+        <div class="mt-10 grid gap-4 text-center sm:mt-16 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
+          <article class="flex min-h-[256px] flex-col items-center justify-center rounded-[18px] border border-amber-500 bg-brand-yellow px-5 py-7 text-zinc-950">
+            <span aria-hidden="true" class="flex h-11 min-w-11 items-center justify-center rounded-full bg-zinc-950 px-2 text-xs font-extrabold tracking-wide text-brand-yellow">PTS</span>
+            <p id="referralPoints" class="mt-5 text-5xl font-extrabold tracking-tight sm:text-[56px]">—</p>
+            <p class="mt-2 text-sm font-bold">Referral points</p>
+            <p id="rewardValue" class="mt-1 text-sm text-zinc-800">—</p>
+            <p class="mt-1 text-xs text-zinc-700">+2 pts per successful referral</p>
+            <button id="openReferralRules" type="button" class="mt-3 text-sm font-semibold underline underline-offset-2 hover:text-zinc-600">How rewards work</button>
+          </article>
+
           <article class="flex min-h-[256px] flex-col items-center justify-center rounded-[18px] border border-zinc-800 bg-white px-5 py-7">
             <svg class="h-11 w-11 text-slate-900" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20.59 13.41 11 3.83A2.8 2.8 0 0 0 9 3H4a1 1 0 0 0-1 1v5a2.8 2.8 0 0 0 .83 2l9.58 9.59a2.25 2.25 0 0 0 3.18 0l4-4a2.25 2.25 0 0 0 0-3.18Z"/>
               <circle cx="7.5" cy="7.5" r="1.25" fill="currentColor" stroke="none"/>
             </svg>
             <p class="mt-5 text-5xl font-extrabold tracking-tight sm:text-[56px]">#<span id="queueNumber">—</span></p>
-            <p class="mt-4 text-sm font-bold uppercase">Your waitlist number</p>
+            <p class="mt-4 text-sm font-bold uppercase">Your queue position</p>
           </article>
 
           <article class="flex min-h-[256px] flex-col items-center justify-center rounded-[18px] bg-[#111111] px-5 py-7 text-white">
@@ -182,14 +191,6 @@
             <button id="moveUp" type="button" disabled class="mt-5 rounded-xl border-2 border-zinc-900 bg-brand-yellow px-6 py-3 text-sm font-bold text-zinc-950 shadow-[3px_3px_0px_0px_#141518] transition hover:-translate-y-px hover:shadow-[4px_4px_0px_0px_#141518] disabled:cursor-not-allowed disabled:opacity-60">
               Move up the waitlist!
             </button>
-          </article>
-
-          <article class="flex min-h-[256px] flex-col items-center justify-center rounded-[18px] bg-brand-yellow px-5 py-7 text-zinc-950">
-            <svg class="h-11 w-11" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8-7.87a4 4 0 0 1 0 7.75"/>
-            </svg>
-            <p id="totalCount" class="mt-5 text-5xl font-extrabold tracking-tight sm:text-[56px]">—</p>
-            <p class="mt-4 text-sm font-bold">Total signups</p>
           </article>
         </div>
         <p id="pageMessage" class="mt-5 min-h-5 text-sm" role="status" aria-live="polite"></p>
@@ -257,7 +258,7 @@
         Copy your referral link <span aria-hidden="true">👇🏽</span>
       </h2>
       <p class="mt-3 max-w-[560px] text-center text-base leading-snug text-white sm:text-[22px]">
-        Invite friends to join DART and earn a better position.
+        Earn 2 points for each successful referral and move up the waitlist.
       </p>
 
       <div class="mt-9 flex w-full max-w-[440px] items-center gap-3">
@@ -273,6 +274,24 @@
         </button>
       </div>
       <p id="copyStatus" class="mt-2 min-h-5 text-sm text-brand-yellow" role="status" aria-live="polite"></p>
+
+      <section class="mt-5 w-full max-w-[560px] rounded-xl border border-white/15 bg-white/5 p-4 text-center">
+        <p class="text-sm font-semibold text-white/75">Your referral rewards</p>
+        <p class="mt-1 text-2xl font-extrabold text-brand-yellow"><span id="modalPoints">0</span> pts</p>
+        <p class="text-sm text-white/70">Estimated value: <span id="modalRewardValue">₦0</span></p>
+      </section>
+
+      <details id="referralRules" open class="mt-5 w-full max-w-[700px] rounded-xl border border-white/15 bg-white/5 p-5 text-left">
+        <summary class="cursor-pointer text-lg font-bold text-brand-yellow">Referral rewards and rules</summary>
+        <ul class="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-white/80">
+          <li>Earn <strong class="text-white">2 points</strong> for each new person who joins the waitlist using your referral link. Existing referrals count too.</li>
+          <li>Each point is valued at <strong class="text-white">₦50</strong>. Your balance is shown as an estimated value; points are not cash and cannot be withdrawn before the DART app launches.</li>
+          <li>After the app is available on Google Play and the App Store, you can use eligible points through DART Wallet for a withdrawal or toward an order.</li>
+          <li>To qualify for a withdrawal, download the DART app and complete and verify your profile. Any withdrawal minimums and processing details will be shared at launch.</li>
+          <li>Successful referrals improve your queue position. Members with more referrals rank ahead; ties are settled by the original signup order.</li>
+          <li>Referrals must be genuine, new signups. Self-referrals, duplicate accounts, and fraudulent or ineligible signups do not qualify; DART may review and remove invalid referrals.</li>
+        </ul>
+      </details>
 
       <p class="mb-1 mt-6 text-center text-xs text-white/55 sm:hidden">Swipe sideways to see every rank</p>
       <div id="referralPodium" class="mt-2 flex min-h-[320px] w-full max-w-full items-end justify-start gap-2 overflow-x-auto overflow-y-hidden px-2 pb-1 sm:mt-10 sm:justify-center sm:gap-4" role="list" aria-label="Referral leaderboard"></div>
@@ -301,8 +320,8 @@
     const displayedCounts = {
       queueNumber: null,
       aheadCount: null,
-      totalCount: null,
       communityCount: null,
+      referralPoints: null,
     };
     let renderedPodiumSignature = null;
     let communityAvatarSignature = null;
@@ -632,8 +651,12 @@
       }
       updateCount('queueNumber', 'queueNumber', user.queueNumber);
       updateCount('aheadCount', 'aheadCount', user.ahead);
-      updateCount('totalCount', 'totalCount', user.total);
       updateCount('communityCount', 'communityCount', user.total, '+');
+      updateCount('referralPoints', 'referralPoints', user.points);
+      const rewardValue = `≈ ₦${Number(user.rewardValueNaira).toLocaleString('en-NG')} estimated value`;
+      document.getElementById('rewardValue').textContent = rewardValue;
+      document.getElementById('modalPoints').textContent = Number(user.points).toLocaleString('en-NG');
+      document.getElementById('modalRewardValue').textContent = `₦${Number(user.rewardValueNaira).toLocaleString('en-NG')}`;
       modalReferralLink.value = user.referralUrl;
       document.getElementById('accountEmail').textContent = user.email;
       if (!emailPreferencesDirty) {
@@ -707,7 +730,9 @@
       if (!document.hidden) refreshWaitlist();
     });
 
-    moveUpButton.addEventListener('click', () => {
+    let referralModalTrigger = moveUpButton;
+    function openReferralModal(event) {
+      referralModalTrigger = event.currentTarget;
       document.getElementById('copyIcon').classList.remove('hidden');
       document.getElementById('copiedIcon').classList.add('hidden');
       document.getElementById('copyReferralLink').setAttribute('aria-label', 'Copy referral link');
@@ -730,7 +755,9 @@
         });
       });
       document.getElementById('modalTitle').focus();
-    });
+    }
+    moveUpButton.addEventListener('click', openReferralModal);
+    document.getElementById('openReferralRules').addEventListener('click', openReferralModal);
     document.getElementById('closeModal').addEventListener('click', () => referralModal.close());
     referralModal.addEventListener('click', (event) => {
       if (event.target === referralModal) referralModal.close();
@@ -745,7 +772,7 @@
         referralModal.close();
       }
     });
-    referralModal.addEventListener('close', () => moveUpButton.focus());
+    referralModal.addEventListener('close', () => referralModalTrigger.focus());
 
     document.getElementById('copyReferralLink').addEventListener('click', async () => {
       const status = document.getElementById('copyStatus');

@@ -31,6 +31,27 @@ test('email templates validate safe links and personalize supported fields', () 
   });
 });
 
+test('email campaigns personalize referral points, naira value, earning rate, and invite link', () => {
+  const template = normalizeEmailTemplate({
+    name: 'Referral rewards',
+    subject: '{{referralPoints}} points with DART',
+    heading: 'Your referral balance',
+    message: 'You have {{referralPoints}} points, valued at an estimated ₦{{referralValueNaira}}.',
+    htmlBody: '<p>{{referralPoints}} pts · ₦{{referralValueNaira}}</p><a href="{{referralUrl}}">Share your link</a><p>{{pointsPerReferral}} pts per referral · ₦{{nairaPerPoint}} per point</p>',
+  });
+  const personalized = personalizeEmailTemplate(template, {
+    name: 'Ada Okafor',
+    referralCount: 3,
+    referralUrl: 'https://dart.ng/signup.html?ref=ADA&source=email',
+  });
+
+  assert.equal(personalized.subject, '6 points with DART');
+  assert.match(personalized.text, /6 points, valued at an estimated ₦300/);
+  assert.match(personalized.htmlBody, /6 pts · ₦300/);
+  assert.match(personalized.htmlBody, /href="https:\/\/dart\.ng\/signup\.html\?ref=ADA&amp;source=email"/);
+  assert.match(personalized.htmlBody, /2 pts per referral · ₦50 per point/);
+});
+
 test('email templates reject unsafe links and unknown personalization fields', () => {
   assert.throws(() => normalizeEmailTemplate({ ...validTemplate, buttonUrl: 'javascript:alert(1)' }), /must use HTTPS/);
   assert.throws(() => normalizeEmailTemplate({ ...validTemplate, buttonUrl: 'http://localhost:3000' }), /must use HTTPS/);

@@ -7,6 +7,7 @@ const { AppDatabase } = require('./database');
 const { hashPassword, verifyPassword } = require('./passwords');
 const { createCustomEmailContent, createEmailContent, escapeHtml, sendResendEmail } = require('./email-service');
 const { normalizeEmailTemplate, personalizeEmailTemplate } = require('./email-templates');
+const { getReferralRewards, NAIRA_PER_POINT, REFERRAL_POINTS_PER_SIGNUP } = require('./referral-rewards');
 const { OAuth2Client } = require('google-auth-library');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -84,8 +85,23 @@ const welcomeEmailHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitio
           </td>
         </tr>
         <tr>
+          <td class="content-padding" style="padding:0 30px 28px">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:#fff8d8;border-radius:12px">
+              <tr>
+                <td style="padding:22px">
+                  <p style="margin:0 0 8px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#755800">2 POINTS PER SUCCESSFUL REFERRAL</p>
+                  <h2 style="margin:0 0 10px;font-size:21px;line-height:1.35;font-weight:600;color:#171717">Share DART. Move up the queue.</h2>
+                  <p style="margin:0 0 12px;font-size:14px;line-height:1.7;color:#555555">Earn 2 points for each new person who joins through your link. Each point has an estimated value of ₦50, so one successful referral is worth an estimated ₦100.</p>
+                  <p style="margin:0 0 12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere"><a href="{{referralUrl}}" style="color:#171717;font-weight:bold">{{referralUrl}}</a></p>
+                  <p style="margin:0;font-size:13px;line-height:1.7;color:#555555">Points are not cash or withdrawable before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile. You can also use eligible points toward an order.</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
           <td class="content-padding" align="center" style="padding:0 30px 38px">
-            <a class="cta-link" href="https://dart.ng" rel="noopener noreferrer" style="display:inline-block;background:#FFD500;color:#171717;font-size:14px;line-height:1.2;padding:15px 32px;border-radius:50px;font-weight:500;text-decoration:none" target="_blank">Explore DART &nbsp; →</a>
+            <a class="cta-link" href="{{referralUrl}}" rel="noopener noreferrer" style="display:inline-block;background:#FFD500;color:#171717;font-size:14px;line-height:1.2;padding:15px 32px;border-radius:50px;font-weight:500;text-decoration:none" target="_blank">Share your referral link &nbsp; →</a>
           </td>
         </tr>
         <tr>
@@ -712,7 +728,14 @@ app.get('/api/me', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const stats = await getPublicStats();
   const total = stats.total;
-  const aheadResult = await db.get('SELECT COUNT(*) AS count FROM users WHERE queue_number < ?', [req.user.queue_number]);
+  const queuePositionResult = await db.get(`
+    SELECT COUNT(*) AS count
+    FROM users
+    WHERE referral_count > ?
+       OR (referral_count = ? AND queue_number < ?)
+  `, [req.user.referral_count, req.user.referral_count, req.user.queue_number]);
+  const queuePosition = Number(queuePositionResult.count) + 1;
+  const referralRewards = getReferralRewards(req.user.referral_count);
   const leaders = await db.all(`
     SELECT id, name, referral_count AS "referralCount", google_picture_url AS "pictureUrl"
     FROM users
@@ -742,9 +765,13 @@ app.get('/api/me', requireAuth, async (req, res) => {
 
   // Fetch all registered participants on the platform
   const participantRows = await db.all(`
-    SELECT id, name, email, queue_number AS "queueNumber", referral_count AS "referralCount", google_picture_url AS "pictureUrl"
+    SELECT id, name, email,
+      (SELECT COUNT(*) FROM users ahead
+       WHERE ahead.referral_count > users.referral_count
+          OR (ahead.referral_count = users.referral_count AND ahead.queue_number < users.queue_number)) + 1 AS "queueNumber",
+      referral_count AS "referralCount", google_picture_url AS "pictureUrl"
     FROM users
-    ORDER BY queue_number ASC
+    ORDER BY referral_count DESC, queue_number ASC
   `);
   const participants = participantRows.map((p) => ({
     id: p.id,
@@ -761,11 +788,15 @@ app.get('/api/me', requireAuth, async (req, res) => {
     fullName: req.user.name || '',
     nickname: generateNickname(req.user.name, req.user.email, req.user.id),
     email: req.user.email,
-    queueNumber: req.user.queue_number,
+    queueNumber: queuePosition,
     total,
     avatars: stats.avatars,
-    ahead: Number(aheadResult.count),
+    ahead: queuePosition - 1,
     referralCount: req.user.referral_count,
+    points: referralRewards.points,
+    rewardValueNaira: referralRewards.rewardValueNaira,
+    pointsPerReferral: REFERRAL_POINTS_PER_SIGNUP,
+    nairaPerPoint: NAIRA_PER_POINT,
     referralRank: userReferralRank,
     marketingEmailOptIn: Boolean(req.user.marketing_email_opt_in),
     pictureUrl: req.user.google_picture_url,
@@ -1085,7 +1116,7 @@ app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
   const userIds = [...new Set(requestedIds)];
   const placeholders = userIds.map(() => '?').join(', ');
   const users = await db.all(`
-    SELECT id, name, email, marketing_email_opt_in, launch_status
+    SELECT id, name, email, referral_count AS "referralCount", marketing_email_opt_in, launch_status
     FROM users WHERE id IN (${placeholders})
   `, userIds);
   let sent = 0;
@@ -1102,6 +1133,7 @@ app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
       continue;
     }
     try {
+      const referralRewards = getReferralRewards(user.referralCount);
       const result = await sendTrackedEmail({
         user,
         emailType: 'launch_invitation',
@@ -1110,7 +1142,11 @@ app.post('/api/admin/invitations', requireAdmin, async (req, res) => {
         marketing: true,
         content: {
           heading: 'Your DART launch invitation is here',
-          paragraphs: ['You are invited to be among the first to try DART. We will share the next steps as launch access opens.'],
+          paragraphs: [
+            'You are invited to be among the first to try DART. We will share the next steps as launch access opens.',
+            `Your referral balance is ${referralRewards.points} points, currently valued at an estimated ₦${referralRewards.rewardValueNaira.toLocaleString('en-NG')}. Each successful referral earns 2 points, valued at ₦50 per point.`,
+            'When the DART app is available on Google Play and the App Store, eligible points can be used through DART Wallet for a withdrawal or toward an order. Withdrawals require downloading the app and completing and verifying your profile.',
+          ],
           buttonText: 'Visit DART.ng',
           buttonUrl: appBaseUrl,
         },
@@ -1188,7 +1224,11 @@ app.post('/api/admin/announcements/:id/send-next', requireAdmin, async (req, res
   if (!announcement) return res.status(404).json({ error: 'Announcement not found.' });
   const eventPrefix = `announcement:${announcementId}:user:`;
   const recipients = await db.all(`
-    SELECT u.id, u.name, u.email, u.queue_number AS "queueNumber", u.referral_code AS "referralCode"
+    SELECT u.id, u.name, u.email, u.referral_count AS "referralCount",
+      (SELECT COUNT(*) FROM users ahead
+       WHERE ahead.referral_count > u.referral_count
+          OR (ahead.referral_count = u.referral_count AND ahead.queue_number < u.queue_number)) + 1 AS "queueNumber",
+      u.referral_code AS "referralCode"
     FROM users u
     WHERE u.marketing_email_opt_in = TRUE
       AND NOT EXISTS (
@@ -1204,7 +1244,10 @@ app.post('/api/admin/announcements/:id/send-next', requireAdmin, async (req, res
     const currentConsent = await db.get('SELECT marketing_email_opt_in FROM users WHERE id = ?', [recipient.id]);
     if (!currentConsent || !currentConsent.marketing_email_opt_in) continue;
     try {
-      const content = personalizeEmailTemplate(announcement, recipient);
+      const content = personalizeEmailTemplate(announcement, {
+        ...recipient,
+        referralUrl: `${appBaseUrl}/signup.html?ref=${encodeURIComponent(recipient.referralCode)}`,
+      });
       const result = await sendTrackedEmail({
         user: recipient,
         emailType: 'announcement',
@@ -1434,20 +1477,24 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
     if (registration.isNew) {
       try {
         const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
+        const referralUrl = `${appBaseUrl}/signup.html?ref=${encodeURIComponent(user.referral_code)}`;
         await sendTrackedEmail({
           user,
           emailType: 'welcome',
           eventKey: `welcome:${user.id}`,
-          subject: 'Welcome to DART!',
+          subject: 'Welcome to DART — earn 2 points for each referral',
           content: {
             heading: 'Welcome to DART!',
             paragraphs: [
               `Hey ${firstName},`,
-              "We're glad you're here! Welcome to DART, your new companion for making sending and receiving packages easier.",
-              "Whether you're sending something across town or expecting a delivery, we're here to make the journey simpler, smoother and more convenient.",
-              `You're officially on the waitlist at #${user.queue_number}.`,
+              "We're glad you're here! DART makes sending and receiving packages simpler.",
+              'Share your referral link to earn 2 points for each successful new signup. Each point has an estimated value of ₦50, or ₦100 per successful referral.',
+              `Your referral link: ${referralUrl}`,
+              'Points are an estimated reward, not cash, and cannot be withdrawn before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile; eligible points can also be used toward an order.',
             ],
-            htmlBody: welcomeEmailHtml.replace('{{firstName}}', escapeHtml(firstName)),
+            htmlBody: welcomeEmailHtml
+              .replace('{{firstName}}', escapeHtml(firstName))
+              .replace(/\{\{referralUrl\}\}/g, escapeHtml(referralUrl)),
           },
         });
       } catch (error) {
@@ -1457,15 +1504,20 @@ app.get('/auth/google/callback', authRateLimit, async (req, res) => {
     if (registration.referrer && [1, 5, 10].includes(Number(registration.referrer.referral_count))) {
       try {
         const milestone = Number(registration.referrer.referral_count);
+        const referralRewards = getReferralRewards(milestone);
         await sendTrackedEmail({
           user: registration.referrer,
           emailType: 'referral_milestone',
           eventKey: `referral-milestone:${registration.referrer.id}:${milestone}`,
-          subject: milestone === 1 ? 'Your first friend joined DART!' : `You reached ${milestone} DART referrals!`,
+          subject: `You earned ${referralRewards.points} DART referral points`,
           content: {
-            heading: milestone === 1 ? 'Your first friend joined DART!' : `${milestone} friends joined your DART crew!`,
-            paragraphs: [`Your referral link has brought ${milestone} ${milestone === 1 ? 'person' : 'people'} onto the waitlist. Thanks for helping the DART community grow.`],
-            buttonText: 'View your waitlist',
+            heading: `${referralRewards.points} points earned!`,
+            paragraphs: [
+              `Your referral link has brought ${milestone} ${milestone === 1 ? 'person' : 'people'} onto the waitlist. Thanks for helping the DART community grow.`,
+              `That is ${referralRewards.points} points, currently valued at an estimated ₦${referralRewards.rewardValueNaira.toLocaleString('en-NG')}. Each successful referral earns 2 points, valued at ₦50 per point.`,
+              'Points are not cash or withdrawable before the DART app launches. After launch, withdrawals require downloading the app and completing and verifying your profile. Eligible points can also be used toward an order.',
+            ],
+            buttonText: 'View your points and queue position',
             buttonUrl: `${appBaseUrl}/waitlist`,
           },
         });
