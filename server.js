@@ -121,8 +121,8 @@ const welcomeEmailHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitio
             </table>
             <p class="footer-description" style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#aaaaaa;text-align:center">Making sending and receiving packages simpler,<br/>one delivery at a time.</p>
             <p class="social-links" style="margin:0 0 22px;font-size:12px;line-height:2.2;text-align:center">
-              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
-              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
+              <a href="https://www.instagram.com/getdart.ng?utm_source=ig_web_button_share_sheet&amp;dmpr=ZDNlZDc0MzIxNw==" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
+              <a href="https://x.com/getdartng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">LinkedIn</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Facebook</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">TikTok</a>
@@ -213,8 +213,8 @@ const passwordSecurityEmailHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 
             </table>
             <p class="footer-description" style="margin:0 0 24px;font-size:13px;line-height:1.7;color:#aaaaaa;text-align:center">Making sending and receiving packages simpler,<br/>one delivery at a time.</p>
             <p class="social-links" style="margin:0 0 22px;font-size:12px;line-height:2.2;text-align:center">
-              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
-              <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
+              <a href="https://www.instagram.com/getdart.ng?utm_source=ig_web_button_share_sheet&amp;dmpr=ZDNlZDc0MzIxNw==" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Instagram</a>&nbsp; · &nbsp;
+              <a href="https://x.com/getdartng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">X</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">LinkedIn</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">Facebook</a>&nbsp; · &nbsp;
               <a href="https://dart.ng" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none" target="_blank">TikTok</a>
